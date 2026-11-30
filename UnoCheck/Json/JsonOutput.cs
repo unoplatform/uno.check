@@ -243,6 +243,7 @@ namespace DotNetCheck.Json
 					Warning = checks.Count(c => c.Status == StatusWarning),
 					Error = checks.Count(c => c.Status == StatusError),
 					Skipped = checks.Count(c => c.Status == StatusSkipped),
+					CouldNotCheck = checks.Count(c => c.CouldNotCheck == true),
 				},
 			};
 
@@ -510,5 +511,9 @@ namespace DotNetCheck.Json
 
 		[JsonPropertyName("skipped")]
 		public int Skipped { get; init; }
+
+		/// <summary>Checks counted under <c>warning</c> that could not run because access was refused.</summary>
+		[JsonPropertyName("could_not_check")]
+		public int CouldNotCheck { get; init; }
 	}
 }

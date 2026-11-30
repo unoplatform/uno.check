@@ -85,7 +85,8 @@ Stream guarantees:
   that names what was refused, and no `fix`: its status says nothing about what it checks.
   Its required dependents are skipped with `skip_reason` "The dependent check `<id>` could not
   be checked". The report stays `degraded` when nothing else failed, and the exit code is `1`,
-  because the environment was not verified. On Linux and macOS a refused access is a fault of
+  because the environment was not verified. The report's `summary.could_not_check` counts these
+  checks: a host must not treat a `degraded` report as passable while it is above zero. On Linux and macOS a refused access is a fault of
   the install and stays an error.
 - After a successful fix the checkup re-runs and emits a **second `checkup_result` for the
   same id with no second `checkup_started`**; the stream rule is last-result-per-id wins. The
@@ -136,7 +137,8 @@ workloads into a user-writable SDK) raise UAC for nothing.
 
 **Report (final):** `schema_version`, `correlation_id`, `timestamp`, `tool_version`,
 `status` (`healthy`/`degraded`/`unhealthy`), optional `reason` (abnormal ends), `checks[]`,
-`summary` = `{ total, ok, warning, error, skipped }`. Retried checkups (after a fix) appear
+`summary` = `{ total, ok, warning, error, skipped, could_not_check }` (`could_not_check` is a
+subset of `warning`). Retried checkups (after a fix) appear
 once with their final state.
 
 ### Versioning policy
