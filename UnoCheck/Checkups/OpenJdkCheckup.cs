@@ -130,7 +130,7 @@ namespace DotNetCheck.Checkups
 			if (!inAppContainer)
 				return NoCompatibleJdkResult(found);
 
-			var message = $"OpenJDK {MajorVersion} was not found in the known locations or JAVA_HOME. {SandboxedSearchNote}";
+			var message = $"No compatible OpenJDK {MajorVersion} was found in the known locations or JAVA_HOME. {SandboxedSearchNote}";
 			ReportStatus(message, Status.Warning);
 			return new DiagnosticResult(Status.Warning, this, message);
 		}
@@ -142,7 +142,7 @@ namespace DotNetCheck.Checkups
 
 		internal const string SandboxedSearchNote = "Running sandboxed, the PATH and the Android SDK's JDK setting were not searched, so a JDK installed only there is not seen.";
 
-		// In an AppContainer only the known locations are searched; a JDK found nowhere else is reported missing.
+		// In an AppContainer only the known locations are searched.
 		internal IReadOnlyList<Func<IReadOnlyCollection<OpenJdkInfo>, IEnumerable<OpenJdkInfo>>> LastResorts(bool inAppContainer)
 			=> inAppContainer ? [] : [FindAndroidSdkJdks, FindPathJdks];
 
