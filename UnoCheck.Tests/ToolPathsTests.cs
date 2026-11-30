@@ -44,6 +44,35 @@ public class ToolPathsTests
     public void ExecutionPolicyCommand_IsModuleQualified_OnWindowsPowerShellsOwnModules()
         => Assert.StartsWith(ToolPaths.PowerShellOwnModulesPrefix + @"Microsoft.PowerShell.Security\Set-ExecutionPolicy ", PSExecutionPolicySolution.SetPolicyCommand);
 
+    // GitHub's Windows runner and any PowerShell 7 session hand the child a PSModulePath without Windows PowerShell's
+    // modules; a folder that does not exist stands in for PowerShell 7's. Only looks the cmdlet up: nothing is changed.
+    [Fact]
+    public void SetPolicyCommandsModule_WithAnotherPowerShellsModulePath_StillLoads()
+    {
+        if (!OperatingSystem.IsWindows() || !Path.IsPathRooted(ToolPaths.PowerShell()))
+            return;
+
+        var lookup = ToolPaths.PowerShellOwnModulesPrefix + @"Get-Command Microsoft.PowerShell.Security\Set-ExecutionPolicy -ErrorAction Stop | Out-Null";
+        var start = new System.Diagnostics.ProcessStartInfo(ToolPaths.PowerShell(), ToolPaths.PowerShellCommand(lookup))
+        {
+            RedirectStandardOutput = true,
+            RedirectStandardError = true,
+            UseShellExecute = false,
+        };
+        start.Environment["PSModulePath"] = Path.Join(Root, "PowerShell", "7", "Modules");
+
+        using var process = System.Diagnostics.Process.Start(start)!;
+        var output = process.StandardOutput.ReadToEndAsync();
+        var error = process.StandardError.ReadToEndAsync();
+        if (!process.WaitForExit(TimeSpan.FromMinutes(1)))
+        {
+            process.Kill(entireProcessTree: true);
+            Assert.Fail("Windows PowerShell did not exit within a minute.");
+        }
+
+        Assert.True(process.ExitCode == 0, $"exit {process.ExitCode}: {error.Result}");
+    }
+
     [Fact]
     public void GitInstallRoots_MachineLocationsComeBeforeTheUsersOwn()
     {
