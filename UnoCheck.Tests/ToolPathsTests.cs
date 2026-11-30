@@ -52,8 +52,18 @@ public class ToolPathsTests
         if (!OperatingSystem.IsWindows() || !Path.IsPathRooted(ToolPaths.PowerShell()))
             return;
 
-        var lookup = ToolPaths.PowerShellOwnModulesPrefix + @"Get-Command Microsoft.PowerShell.Security\Set-ExecutionPolicy -ErrorAction Stop | Out-Null";
-        var start = new System.Diagnostics.ProcessStartInfo(ToolPaths.PowerShell(), ToolPaths.PowerShellCommand(lookup))
+        const string Lookup = @"Get-Command Microsoft.PowerShell.Security\Set-ExecutionPolicy -ErrorAction Stop | Out-Null";
+
+        // Without the prefix the lookup fails, so the test can tell the prefix is what makes it work.
+        Assert.NotEqual(0, RunWithForeignModulePath(Lookup).ExitCode);
+
+        var (exitCode, error) = RunWithForeignModulePath(ToolPaths.PowerShellOwnModulesPrefix + Lookup);
+        Assert.True(exitCode == 0, $"exit {exitCode}: {error}");
+    }
+
+    static (int ExitCode, string Error) RunWithForeignModulePath(string command)
+    {
+        var start = new System.Diagnostics.ProcessStartInfo(ToolPaths.PowerShell(), ToolPaths.PowerShellCommand(command))
         {
             RedirectStandardOutput = true,
             RedirectStandardError = true,
@@ -70,7 +80,8 @@ public class ToolPathsTests
             Assert.Fail("Windows PowerShell did not exit within a minute.");
         }
 
-        Assert.True(process.ExitCode == 0, $"exit {process.ExitCode}: {error.Result}");
+        output.Wait();
+        return (process.ExitCode, error.Result);
     }
 
     [Fact]
