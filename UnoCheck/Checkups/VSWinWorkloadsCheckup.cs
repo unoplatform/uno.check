@@ -105,7 +105,7 @@ namespace DotNetCheck.Checkups
 		internal DiagnosticResult MissingWorkloadsResult(bool setupStateReadRefused)
 		{
 			if (setupStateReadRefused)
-				return AccessRefused.FolderResult(this, VisualStudioWindowsCheckup.SetupStateFolder, "Visual Studio workloads can't be listed");
+				return VisualStudioWindowsCheckup.SetupStateResult(this, AppContainer.IsCurrentProcess, "Visual Studio workloads can't be listed");
 
 			// TODO: automatically install with vs_installer
 			return new DiagnosticResult(
