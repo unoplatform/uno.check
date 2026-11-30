@@ -73,14 +73,11 @@ public class GitCheckupTests
         {
             File.WriteAllText(Path.Join(home, ".gitconfig"), "[broken");
 
-            // No git, or a git that does not read this file, leaves nothing to prove. GIT_CONFIG_GLOBAL needs Git 2.32.
-            if (RunGitVersion(home, new Dictionary<string, string>()) is not int plainExitCode
-                || plainExitCode == 0
-                || !SupportsGlobalConfigOverride())
-            {
+            // No git, or one older than 2.32 (which ignores GIT_CONFIG_GLOBAL), leaves nothing to prove.
+            if (RunGitVersion(home, new Dictionary<string, string>()) is not int plainExitCode || !SupportsGlobalConfigOverride())
                 return;
-            }
 
+            Assert.NotEqual(0, plainExitCode);
             Assert.Equal(0, RunGitVersion(home, GitCheckup.VersionCommand("git").EnvironmentVariables));
         }
         finally
