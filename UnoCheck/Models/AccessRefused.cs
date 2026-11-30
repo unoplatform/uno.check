@@ -70,13 +70,14 @@ namespace DotNetCheck.Models
 		internal static bool IsAccessDeniedCode(int nativeErrorCode, bool windows)
 			=> nativeErrorCode == (windows ? WindowsAccessDenied : UnixAccessDenied);
 
-		/// <summary>The line of a child process's error output that reports a refused access.</summary>
+		/// <summary>The line of a child process's error output that reports the refused access that ended it.</summary>
 		/// <param name="errorLines">The process's error lines.</param>
-		/// <returns>That line, or null when none does.</returns>
+		/// <returns>That line, or null when the error that ended the process is something else.</returns>
 		internal static string FindInOutput(IEnumerable<string> errorLines)
 		{
 			var lines = (errorLines ?? Enumerable.Empty<string>()).Where(line => line is not null).ToList();
-			var refusal = lines.FindIndex(NamesRefusal);
+			var (start, count) = LastError(lines);
+			var refusal = count == 0 ? -1 : lines.FindIndex(start, count, NamesRefusal);
 			if (refusal < 0)
 				return null;
 
@@ -86,6 +87,33 @@ namespace DotNetCheck.Models
 				? PowerShellRecordMessage(lines, refusal)
 				: lines[refusal];
 		}
+
+		// The error that ended the process, as (first line, line count): PowerShell's last error record, or the last
+		// unindented line with the stack trace and inner exceptions indented after it (frames are localized, "at" or
+		// "em"). A warning printed before it is not part of it.
+		static (int Start, int Count) LastError(List<string> lines)
+		{
+			var end = lines.FindLastIndex(line => !string.IsNullOrWhiteSpace(line));
+			if (end < 0)
+				return (0, 0);
+
+			var start = end;
+			if (IsPowerShellErrorDetail(lines[end]))
+			{
+				while (start > 0 && !string.IsNullOrWhiteSpace(lines[start - 1]) && !EndsPowerShellRecord(lines[start - 1]))
+					start--;
+			}
+			else
+			{
+				while (start > 0 && IsIndented(lines[start]) && !string.IsNullOrWhiteSpace(lines[start - 1]))
+					start--;
+			}
+
+			return (start, end - start + 1);
+		}
+
+		static bool IsIndented(string line)
+			=> line.Length > 0 && char.IsWhiteSpace(line[0]);
 
 		static string PowerShellRecordMessage(List<string> lines, int detailLine)
 		{
