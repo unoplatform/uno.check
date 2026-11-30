@@ -123,16 +123,16 @@ namespace DotNetCheck.Checkups
 			return Task.FromResult(ResultWhenNoneFits(found, inAppContainer));
 		}
 
-		// A sandboxed search skipped the PATH and the Android SDK's JDK setting, so it cannot say a JDK is missing, and
-		// offers no install.
+		// A sandboxed search skipped the PATH and the Android SDK's JDK setting, so it offers no install. It stays an error:
+		// a warning would let the Android SDK check run, and that one searches the PATH.
 		internal DiagnosticResult ResultWhenNoneFits(IEnumerable<OpenJdkInfo> found, bool inAppContainer)
 		{
 			if (!inAppContainer)
 				return NoCompatibleJdkResult(found);
 
 			var message = $"No compatible OpenJDK {MajorVersion} was found in the known locations or JAVA_HOME. {SandboxedSearchNote}";
-			ReportStatus(message, Status.Warning);
-			return new DiagnosticResult(Status.Warning, this, message);
+			ReportStatus(message, Status.Error);
+			return new DiagnosticResult(Status.Error, this, message);
 		}
 
 		internal bool IsCompatible(OpenJdkInfo jdk)

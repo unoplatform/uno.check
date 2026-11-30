@@ -224,11 +224,11 @@ public class OpenJdkCheckupTests
     }
 
     [Fact]
-    public void ResultWhenNoneFits_InAnAppContainer_IsAWarningWithNoInstall()
+    public void ResultWhenNoneFits_InAnAppContainer_IsAnErrorWithNoInstall()
     {
         var result = CheckupFor("17.0.19").ResultWhenNoneFits(Array.Empty<OpenJdkInfo>(), inAppContainer: true);
 
-        Assert.Equal(DotNetCheck.Models.Status.Warning, result.Status);
+        Assert.Equal(DotNetCheck.Models.Status.Error, result.Status);
         Assert.False(result.HasSuggestion);
         Assert.Contains(OpenJdkCheckup.SandboxedSearchNote, result.Message);
     }
