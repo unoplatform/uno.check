@@ -18,7 +18,10 @@ namespace DotNetCheck.Checkups
 		internal static readonly Lazy<bool> SetupStateReadRefused = SetupStateProbe();
 
 		// vswhere's plain listing, once per run: both checks need it, and in a sandbox each run of vswhere reads the setup folder.
-		static readonly Lazy<IReadOnlyList<VisualStudioInfo>> Installs = new(() => GetWindowsInfo().GetAwaiter().GetResult().ToList());
+		// PublicationOnly: a failed listing is not kept, so the next check tries again.
+		static readonly Lazy<IReadOnlyList<VisualStudioInfo>> Installs = new(
+			() => GetWindowsInfo().GetAwaiter().GetResult().ToList(),
+			System.Threading.LazyThreadSafetyMode.PublicationOnly);
 
 		public override bool IsPlatformSupported(Platform platform)
 			=> platform == Platform.Windows;
@@ -87,13 +90,19 @@ namespace DotNetCheck.Checkups
 		internal static bool VsWhereFoundNoInstall(string vsWherePath, Func<IEnumerable<VisualStudioInfo>> installs)
 			=> vsWherePath is not null && !installs().Any();
 
+		// In an AppContainer the refusal is inferred from vswhere's empty listing, not observed, so the message says so.
+		internal static DiagnosticResult SetupStateResult(Checkup checkup, bool inAppContainer, string consequence)
+			=> inAppContainer
+				? AccessRefused.Result(checkup, $"vswhere listed no Visual Studio, which in a sandboxed host usually means access to '{SetupStateFolder}' was refused, so {consequence}.")
+				: AccessRefused.FolderResult(checkup, SetupStateFolder, consequence);
+
 		internal static Lazy<bool> SetupStateProbe(Func<string, IEnumerable<string>> enumerate = null)
 			=> new(() => AccessRefused.IsReadRefused(SetupStateFolder, enumerate));
 
 		internal DiagnosticResult NothingFoundResult(bool setupStateReadRefused)
 		{
 			if (setupStateReadRefused)
-				return AccessRefused.FolderResult(this, SetupStateFolder, "installed Visual Studio versions can't be listed");
+				return SetupStateResult(this, AppContainer.IsCurrentProcess, "installed Visual Studio versions can't be listed");
 
 			// VS is not installed, but another IDE might be, so don't raise an error
 			ReportStatus("Visual Studio is not installed", Status.Warning);

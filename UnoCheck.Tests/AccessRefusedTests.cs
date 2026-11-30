@@ -283,6 +283,19 @@ public class AccessRefusedTests
         Assert.Contains(VisualStudioWindowsCheckup.SetupStateFolder, result.Message);
     }
 
+    [Theory]
+    [InlineData(true, "vswhere listed no Visual Studio")]
+    [InlineData(false, "was refused, so")]
+    public void VisualStudio_SetupStateResult_SaysWhetherTheRefusalWasSeenOrInferred(bool inAppContainer, string wording)
+    {
+        var result = VisualStudioWindowsCheckup.SetupStateResult(new VisualStudioWindowsCheckup(), inAppContainer, "nothing can be listed");
+
+        Assert.Equal(Status.Warning, result.Status);
+        Assert.False(result.HasSuggestion);
+        Assert.Contains(wording, result.Message);
+        Assert.Contains(VisualStudioWindowsCheckup.SetupStateFolder, result.Message);
+    }
+
     [Fact]
     public void VisualStudio_NothingFoundAndSetupStateReadable_IsNotInstalled()
     {
