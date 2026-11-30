@@ -223,6 +223,20 @@ public class AccessRefusedTests
     }
 
     [Fact]
+    public void FindInOutput_ClixmlAfterTheRecord_IsSkipped()
+    {
+        string[] output =
+        [
+            "Get-ExecutionPolicy : Requested registry access is not allowed.",
+            "    + FullyQualifiedErrorId : System.Security.SecurityException,Microsoft.PowerShell.Commands.GetExecutionPolicyCommand",
+            "#< CLIXML",
+            "<Objs Version=\"1.1.0.1\" xmlns=\"http://schemas.microsoft.com/powershell/2004/04\"><Obj S=\"progress\" RefId=\"0\" /></Objs>",
+        ];
+
+        Assert.Equal(output[0], AccessRefused.FindInOutput(output));
+    }
+
+    [Fact]
     public void WorkloadCommandFailure_RefusalOnlyInAWarning_KeepsTheCommandFailedError()
     {
         string[] output =
