@@ -176,6 +176,67 @@ public class AccessRefusedTests
         Assert.EndsWith("…", summary);
     }
 
+    // #659: a refusal named in a warning before the command failed for another reason is not why it failed.
+    [Fact]
+    public void FindInOutput_RefusalOnlyInAnEarlierWarning_IsNull()
+    {
+        string[] output =
+        [
+            "Warning: could not write the first-run sentinel: System.UnauthorizedAccessException: " + DeniedMessage,
+            "Unable to load the service index for source https://api.nuget.org/v3/index.json.",
+        ];
+
+        Assert.Null(AccessRefused.FindInOutput(output));
+    }
+
+    [Fact]
+    public void FindInOutput_PowerShellRefusalFollowedByAnotherRecord_IsNull()
+    {
+        string[] output =
+        [
+            "Get-ExecutionPolicy : Requested registry access is not allowed.",
+            "    + CategoryInfo          : NotSpecified: (:) [Get-ExecutionPolicy], SecurityException",
+            "    + FullyQualifiedErrorId : System.Security.SecurityException,Microsoft.PowerShell.Commands.GetExecutionPolicyCommand",
+            "",
+            "Some-Command : The operation has timed out.",
+            "    + CategoryInfo          : OperationTimeout: (:) [Some-Command], TimeoutException",
+            "    + FullyQualifiedErrorId : Timeout",
+        ];
+
+        Assert.Null(AccessRefused.FindInOutput(output));
+    }
+
+    [Fact]
+    public void FindInOutput_RefusalAsTheInnerExceptionWithALocalizedStackTrace_IsFound()
+    {
+        string[] output =
+        [
+            "Unhandled exception. System.IO.IOException: The workload set could not be read.",
+            " ---> System.UnauthorizedAccessException: " + DeniedMessage,
+            "   em System.IO.Strategies.FileStreamHelpers.ValidateHandle()",
+            "   --- End of inner exception stack trace ---",
+            "   em Microsoft.DotNet.Workloads.Workload.List.WorkloadListCommand.Execute()",
+            "",
+        ];
+
+        Assert.Equal(output[1], AccessRefused.FindInOutput(output));
+    }
+
+    [Fact]
+    public void WorkloadCommandFailure_RefusalOnlyInAWarning_KeepsTheCommandFailedError()
+    {
+        string[] output =
+        [
+            "Warning: could not write the first-run sentinel: System.UnauthorizedAccessException: " + DeniedMessage,
+            "Unable to load the service index for source https://api.nuget.org/v3/index.json.",
+        ];
+
+        var thrown = Assert.ThrowsAny<Exception>(
+            () => DotNetWorkloadManager.ThrowWorkloadCommandFailed(WorkloadList, output, windows: true));
+
+        Assert.IsNotType<UnauthorizedAccessException>(thrown);
+    }
+
     [Fact]
     public void FindInOutput_NoRefusal_IsNull()
         => Assert.Null(AccessRefused.FindInOutput(["Workload command failed.", "Exit code 1"]));
