@@ -92,7 +92,13 @@ Stream guarantees:
   `dotnet workload list` warning about its first-run file before failing on the network, leaves
   the checkup an error with the tool's own failure. PowerShell prints a refusal as one record
   (message, position, `+ CategoryInfo`, `+ FullyQualifiedErrorId`), so for it the last record
-  counts, not the last line; a stack trace after the last error line is skipped.
+  counts, not the last line. Elsewhere the error is its last unindented line together with the
+  indented stack trace and inner exceptions after it; when no unindented line heads the output,
+  only its last line counts. The trade-off is deliberate: a tool that prints a refusal and then
+  any further unindented line, such as a hint or a "failed" summary, leaves the checkup an error
+  rather than "could not check". A CLIXML-serialised error record is not read: uno-check runs
+  `powershell -Command` from a non-PowerShell process, which gets plain text, and a CLIXML
+  progress block after the error is skipped.
 - After a successful fix the checkup re-runs and emits a **second `checkup_result` for the
   same id with no second `checkup_started`**; the stream rule is last-result-per-id wins. The
   final `report` contains each checkup once, in its final state.
