@@ -73,7 +73,7 @@ namespace DotNetCheck.Checkups
 		public override Task<DiagnosticResult> Examine(SharedState history)
 		{
 			var inAppContainer = AppContainer.IsCurrentProcess;
-			var found = WithLastResortsIfNeeded(FindJdks().ToList(), LastResorts(inAppContainer).ToArray())
+			var found = WithLastResortsIfNeeded(FindJdks(inAppContainer).ToList(), LastResorts(inAppContainer).ToArray())
 				.GroupBy(j => j.Directory.FullName)
 				.Select(g => g.First())
 				.ToList();
@@ -241,7 +241,7 @@ namespace DotNetCheck.Checkups
 			return $"{requirement} is required, but none of the JDKs found is compatible: {string.Join(", ", names)}.";
 		}
 
-		IEnumerable<OpenJdkInfo> FindJdks()
+		IEnumerable<OpenJdkInfo> FindJdks(bool inAppContainer)
 		{
 			var paths = new List<OpenJdkInfo>();
 
@@ -269,8 +269,13 @@ namespace DotNetCheck.Checkups
 				SearchDirectoryForJdks(paths,
 					Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ProgramFiles), "Microsoft", "Jdk"), true);
 
-				foreach (var folder in InstalledMicrosoftJdkFolders())
-					SearchDirectoryForJdks(paths, folder, true);
+				// Only in an AppContainer, which is never elevated: elsewhere a recorded folder a standard user can write
+				// would have its javac run by an elevated uno-check.
+				if (inAppContainer)
+				{
+					foreach (var folder in InstalledMicrosoftJdkFolders())
+						AddJavaCIn(paths, folder);
+				}
 			}
 			else if (Util.IsMac)
 			{
@@ -330,15 +335,16 @@ namespace DotNetCheck.Checkups
 				.Select(g => g.First());
 		}
 
-		// The Microsoft OpenJDK installer records each JDK's folder here, a custom one too. A registry read asks a
-		// sandboxed caller nothing, unlike a search of the PATH.
+		// The Microsoft OpenJDK installer records each JDK's folder here, a custom one too.
 		const string MicrosoftJdkKey = @"SOFTWARE\Microsoft\JDK";
 
+#pragma warning disable CA1416 // Windows only: reached from FindJdks alone, after its Util.IsWindows guard
 		static IEnumerable<string> InstalledMicrosoftJdkFolders()
 		{
 			try
 			{
-				using var jdks = Microsoft.Win32.Registry.LocalMachine.OpenSubKey(MicrosoftJdkKey);
+				using var machine = Microsoft.Win32.RegistryKey.OpenBaseKey(Microsoft.Win32.RegistryHive.LocalMachine, Microsoft.Win32.RegistryView.Registry64);
+				using var jdks = machine.OpenSubKey(MicrosoftJdkKey);
 				if (jdks is null)
 					return [];
 
@@ -355,6 +361,22 @@ namespace DotNetCheck.Checkups
 		{
 			using var msi = jdks.OpenSubKey(version + @"\hotspot\MSI");
 			return msi?.GetValue("Path") as string;
+		}
+#pragma warning restore CA1416
+
+		// One file, not a search of the folder: a folder the sandbox may not read must not fail the check.
+		void AddJavaCIn(IList<OpenJdkInfo> found, string jdkFolder)
+		{
+			try
+			{
+				var javac = Path.Combine(jdkFolder, "bin", $"javac{PlatformJavaCExtension}");
+				if (File.Exists(javac) && !found.Any(jdk => jdk.JavaC.FullName.Equals(javac, StringComparison.OrdinalIgnoreCase)))
+					found.Add(GetJavaJdkInfo(javac));
+			}
+			catch (Exception ex)
+			{
+				Util.Exception(ex);
+			}
 		}
 
 		/// <summary>The install folders the Microsoft OpenJDK installer recorded, one per version that has one.</summary>
