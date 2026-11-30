@@ -44,26 +44,27 @@ namespace DotNetCheck.Models
 			=> Result(checkup, $"access to '{folder}' was refused, so {consequence}.");
 
 		internal static bool IsAccessRefused(Exception exception)
-			=> FindRefusal(exception) is not null;
+			=> FindRefusal(exception, Util.IsWindows) is not null;
 
 		/// <summary>The exception in <paramref name="exception"/>'s chain that says access was refused.</summary>
 		/// <param name="exception">The failure to look into.</param>
+		/// <param name="windows">Whether the failure happened on Windows, which decides what a native error code means.</param>
 		/// <returns>That exception, or null when the failure is something else.</returns>
-		internal static Exception FindRefusal(Exception exception)
+		internal static Exception FindRefusal(Exception exception, bool windows)
 		{
 			if (exception is null)
 				return null;
 
 			if (exception is UnauthorizedAccessException or SecurityException
-				|| (exception is Win32Exception native && IsAccessDeniedCode(native.NativeErrorCode, Util.IsWindows)))
+				|| (exception is Win32Exception native && IsAccessDeniedCode(native.NativeErrorCode, windows)))
 			{
 				return exception;
 			}
 
 			if (exception is AggregateException aggregate)
-				return aggregate.InnerExceptions.Select(FindRefusal).FirstOrDefault(found => found is not null);
+				return aggregate.InnerExceptions.Select(inner => FindRefusal(inner, windows)).FirstOrDefault(found => found is not null);
 
-			return FindRefusal(exception.InnerException);
+			return FindRefusal(exception.InnerException, windows);
 		}
 
 		// ERROR_ACCESS_DENIED on Windows, EACCES elsewhere; 5 is an I/O error on Unix.

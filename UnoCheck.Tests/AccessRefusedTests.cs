@@ -217,6 +217,16 @@ public class AccessRefusedTests
     }
 
     [Fact]
+    public void DiagnoseFailure_WindowsAccessDeniedCode_CouldNotCheck_OnAnyHost()
+    {
+        var checkup = new GitCheckup();
+
+        var result = CheckCommand.DiagnoseFailure(checkup, new System.ComponentModel.Win32Exception(5), windows: true);
+
+        Assert.True(result.CouldNotCheck);
+    }
+
+    [Fact]
     public void DiagnoseFailure_WrappedRefusal_NamesTheRefusalNotTheWrapper()
     {
         var checkup = new GitCheckup();

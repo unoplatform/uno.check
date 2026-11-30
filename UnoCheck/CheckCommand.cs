@@ -281,8 +281,8 @@ namespace DotNetCheck.Cli
 
 						if (depCheckup != null && depCheckup.IsPlatformSupported(Util.Platform))
 						{
-							Models.Status? depStatus = checkupStatus.TryGetValue(depCheckup.Id, out var knownStatus) ? knownStatus : null;
-							var depNotChecked = results.TryGetValue(depCheckup.Id, out var depResult) && depResult.CouldNotCheck;
+							Models.Status? depStatus = checkupStatus.TryGetValue(dep.CheckupId, out var knownStatus) ? knownStatus : null;
+							var depNotChecked = results.TryGetValue(dep.CheckupId, out var depResult) && depResult.CouldNotCheck;
 
 							if (DependencyBlocksDependents(depStatus, depNotChecked))
 							{
@@ -870,7 +870,7 @@ namespace DotNetCheck.Cli
 		// On Windows a refused access means the check could not look, for example in a sandboxed host. Elsewhere it is
 		// a real fault of the install, and stays an error.
 		internal static DiagnosticResult DiagnoseFailure(Checkup checkup, Exception failure, bool windows)
-			=> windows && AccessRefused.FindRefusal(failure) is { } refusal
+			=> windows && AccessRefused.FindRefusal(failure, windows) is { } refusal
 				? AccessRefused.Result(checkup, refusal.Message)
 				: new DiagnosticResult(Models.Status.Error, checkup, failure.Message);
 
