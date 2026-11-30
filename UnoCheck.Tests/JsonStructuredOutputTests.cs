@@ -473,6 +473,22 @@ public class BuildReportTests
     }
 
     [Fact]
+    public void Report_Counts_The_Checks_That_Could_Not_Run()
+    {
+        HealthCheck[] checks =
+        [
+            new HealthCheck { Id = "a", Status = JsonlOutput.StatusWarning, CouldNotCheck = true },
+            new HealthCheck { Id = "b", Status = JsonlOutput.StatusWarning },
+            new HealthCheck { Id = "c", Status = JsonlOutput.StatusOk },
+        ];
+
+        var report = JsonlOutput.BuildReport("1.2.3", "degraded", checks, reason: null);
+
+        Assert.Equal(2, report.Summary.Warning);
+        Assert.Equal(1, report.Summary.CouldNotCheck);
+    }
+
+    [Fact]
     public void Abnormal_End_Carries_A_Reason()
     {
         var report = JsonlOutput.BuildReport("1.2.3", "unhealthy", [], reason: "canceled");
