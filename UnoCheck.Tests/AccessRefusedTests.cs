@@ -222,6 +222,32 @@ public class AccessRefusedTests
         Assert.Equal(output[1], AccessRefused.FindInOutput(output));
     }
 
+    // Deliberate: a line after the refusal means something else ended the run, so the check stays an error rather
+    // than claiming the refusal; spec 003 states the trade-off.
+    [Fact]
+    public void FindInOutput_RefusalFollowedByASummaryLine_IsNull()
+    {
+        string[] output =
+        [
+            "Unhandled exception: System.UnauthorizedAccessException: " + DeniedMessage,
+            "Workload update failed.",
+        ];
+
+        Assert.Null(AccessRefused.FindInOutput(output));
+    }
+
+    [Fact]
+    public void FindInOutput_AllIndentedOutput_CountsOnlyTheLastLine()
+    {
+        string[] output =
+        [
+            "  warning: System.UnauthorizedAccessException: " + DeniedMessage,
+            "  Unable to load the service index for source https://api.nuget.org/v3/index.json.",
+        ];
+
+        Assert.Null(AccessRefused.FindInOutput(output));
+    }
+
     [Fact]
     public void FindInOutput_ClixmlAfterTheRecord_IsSkipped()
     {
