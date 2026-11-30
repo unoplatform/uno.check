@@ -72,7 +72,8 @@ namespace DotNetCheck.Checkups
 
 		public override Task<DiagnosticResult> Examine(SharedState history)
 		{
-			var found = WithLastResortsIfNeeded(FindJdks().ToList(), FindAndroidSdkJdks, FindPathJdks)
+			var inAppContainer = AppContainer.IsCurrentProcess;
+			var found = WithLastResortsIfNeeded(FindJdks().ToList(), LastResorts(inAppContainer).ToArray())
 				.GroupBy(j => j.Directory.FullName)
 				.Select(g => g.First())
 				.ToList();
@@ -119,7 +120,19 @@ namespace DotNetCheck.Checkups
             if (ok)
 				return Task.FromResult(DiagnosticResult.Ok(this));
 
-			return Task.FromResult(NoCompatibleJdkResult(found));
+			return Task.FromResult(ResultWhenNoneFits(found, inAppContainer));
+		}
+
+		// A sandboxed search skipped the PATH and the Android SDK's JDK setting, so it offers no install. It stays an error:
+		// a warning would let the Android SDK check run, and that one searches the PATH.
+		internal DiagnosticResult ResultWhenNoneFits(IEnumerable<OpenJdkInfo> found, bool inAppContainer)
+		{
+			if (!inAppContainer)
+				return NoCompatibleJdkResult(found);
+
+			var message = $"No compatible OpenJDK {MajorVersion} was found in the known locations or JAVA_HOME. {SandboxedSearchNote}";
+			ReportStatus(message, Status.Error);
+			return new DiagnosticResult(Status.Error, this, message);
 		}
 
 		internal bool IsCompatible(OpenJdkInfo jdk)
@@ -127,8 +140,13 @@ namespace DotNetCheck.Checkups
 				&& (jdk.JavaC.FullName.Contains("microsoft", StringComparison.OrdinalIgnoreCase) || jdk.JavaC.FullName.Contains("openjdk", StringComparison.OrdinalIgnoreCase))
 				&& jdk.Version.IsCompatible(Version, RequireExact ? Version : null);
 
-		// The last resorts read the PATH's folders, and a sandboxed host asks the user for each of them. They are
-		// tried in order, and only while no compatible JDK has been found.
+		internal const string SandboxedSearchNote = "Running sandboxed, the PATH and the Android SDK's JDK setting were not searched, so a JDK installed only there is not seen.";
+
+		// In an AppContainer only the known locations are searched.
+		internal IReadOnlyList<Func<IReadOnlyCollection<OpenJdkInfo>, IEnumerable<OpenJdkInfo>>> LastResorts(bool inAppContainer)
+			=> inAppContainer ? [] : [FindAndroidSdkJdks, FindPathJdks];
+
+		// Tried in order, and only while no compatible JDK has been found.
 		internal IReadOnlyCollection<OpenJdkInfo> WithLastResortsIfNeeded(
 			IReadOnlyCollection<OpenJdkInfo> known,
 			params Func<IReadOnlyCollection<OpenJdkInfo>, IEnumerable<OpenJdkInfo>>[] lastResorts)
@@ -147,7 +165,7 @@ namespace DotNetCheck.Checkups
 		}
 
 		// AndroidSdkInfo searches every PATH folder for adb and java before it answers.
-		IEnumerable<OpenJdkInfo> FindAndroidSdkJdks(IReadOnlyCollection<OpenJdkInfo> known)
+		internal IEnumerable<OpenJdkInfo> FindAndroidSdkJdks(IReadOnlyCollection<OpenJdkInfo> known)
 		{
 			var paths = new List<OpenJdkInfo>(known);
 
@@ -172,7 +190,7 @@ namespace DotNetCheck.Checkups
 				.Where(entry => entry.Contains("java", StringComparison.OrdinalIgnoreCase) || entry.Contains("jdk", StringComparison.OrdinalIgnoreCase));
 
 		// Seeded with the known JDKs, so a javac already found is not run a second time.
-		IEnumerable<OpenJdkInfo> FindPathJdks(IReadOnlyCollection<OpenJdkInfo> known)
+		internal IEnumerable<OpenJdkInfo> FindPathJdks(IReadOnlyCollection<OpenJdkInfo> known)
 		{
 			var paths = new List<OpenJdkInfo>(known);
 
