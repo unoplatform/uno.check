@@ -227,6 +227,10 @@ namespace UnoCheck.Tests
 		}
 
 		[Fact]
+		public void KnownRootCandidates_OnWindows_WithoutProgramFiles_AreEmpty()
+			=> Assert.Empty(DotNetRootsCheckup.KnownRootCandidates(Platform.Windows, home: string.Empty, programFiles: string.Empty));
+
+		[Fact]
 		public void KnownRootCandidates_OnMac_IncludeTheUserDotnetFolder()
 		{
 			var candidates = DotNetRootsCheckup.KnownRootCandidates(

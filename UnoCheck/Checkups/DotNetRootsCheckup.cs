@@ -178,7 +178,7 @@ namespace DotNetCheck.Checkups
 
 		private static IEnumerable<string> EnumerateKnownRoots()
 		{
-			// Not resolved on Windows: GetFolderPath verifies the folder, a read a sandboxed caller is asked for.
+			// Not needed on Windows, where no candidate is under the profile.
 			var home = Util.IsWindows ? string.Empty : Environment.GetFolderPath(Environment.SpecialFolder.UserProfile);
 			var candidates = KnownRootCandidates(
 				Util.Platform,
@@ -206,7 +206,7 @@ namespace DotNetCheck.Checkups
 		internal static IReadOnlyList<string> KnownRootCandidates(Platform platform, string home, string programFiles)
 		{
 			if (platform == Platform.Windows)
-				return new[] { Path.Join(programFiles, "dotnet") };
+				return string.IsNullOrEmpty(programFiles) ? [] : new[] { Path.Join(programFiles, "dotnet") };
 
 			var candidates = new List<string>();
 
