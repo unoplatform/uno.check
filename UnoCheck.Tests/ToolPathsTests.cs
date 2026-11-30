@@ -41,21 +41,29 @@ public class ToolPathsTests
         => Assert.Equal("-NoProfile -NonInteractive -Command Get-ExecutionPolicy", ToolPaths.PowerShellCommand("Get-ExecutionPolicy"));
 
     [Fact]
-    public void ExecutionPolicyCommands_AreModuleQualified_OnWindowsPowerShellsOwnModules()
-    {
-        Assert.StartsWith(ToolPaths.PowerShellOwnModulesPrefix + @"Microsoft.PowerShell.Security\Get-ExecutionPolicy ", PSExecutionPolicyCheckup.GetPolicyCommand);
-        Assert.StartsWith(ToolPaths.PowerShellOwnModulesPrefix + @"Microsoft.PowerShell.Security\Set-ExecutionPolicy ", PSExecutionPolicySolution.SetPolicyCommand);
-    }
+    public void ExecutionPolicyCommand_IsModuleQualified_OnWindowsPowerShellsOwnModules()
+        => Assert.StartsWith(ToolPaths.PowerShellOwnModulesPrefix + @"Microsoft.PowerShell.Security\Set-ExecutionPolicy ", PSExecutionPolicySolution.SetPolicyCommand);
 
     // GitHub's Windows runner and any PowerShell 7 session hand the child a PSModulePath without Windows PowerShell's
-    // modules; a folder that does not exist stands in for PowerShell 7's.
+    // modules; a folder that does not exist stands in for PowerShell 7's. Only looks the cmdlet up: nothing is changed.
     [Fact]
-    public void GetPolicyCommand_WithAnotherPowerShellsModulePath_StillLoadsItsModule()
+    public void SetPolicyCommandsModule_WithAnotherPowerShellsModulePath_StillLoads()
     {
         if (!OperatingSystem.IsWindows() || !Path.IsPathRooted(ToolPaths.PowerShell()))
             return;
 
-        var start = new System.Diagnostics.ProcessStartInfo(ToolPaths.PowerShell(), ToolPaths.PowerShellCommand(PSExecutionPolicyCheckup.GetPolicyCommand))
+        const string Lookup = @"Get-Command Microsoft.PowerShell.Security\Set-ExecutionPolicy -ErrorAction Stop | Out-Null";
+
+        // Without the prefix the lookup fails, so the test can tell the prefix is what makes it work.
+        Assert.NotEqual(0, RunWithForeignModulePath(Lookup).ExitCode);
+
+        var (exitCode, error) = RunWithForeignModulePath(ToolPaths.PowerShellOwnModulesPrefix + Lookup);
+        Assert.True(exitCode == 0, $"exit {exitCode}: {error}");
+    }
+
+    static (int ExitCode, string Error) RunWithForeignModulePath(string command)
+    {
+        var start = new System.Diagnostics.ProcessStartInfo(ToolPaths.PowerShell(), ToolPaths.PowerShellCommand(command))
         {
             RedirectStandardOutput = true,
             RedirectStandardError = true,
@@ -72,8 +80,8 @@ public class ToolPathsTests
             Assert.Fail("Windows PowerShell did not exit within a minute.");
         }
 
-        Assert.True(process.ExitCode == 0, $"exit {process.ExitCode}: {error.Result}");
-        Assert.Contains(output.Result.Trim(), new[] { "Restricted", "AllSigned", "RemoteSigned", "Unrestricted", "Bypass", "Undefined" });
+        output.Wait();
+        return (process.ExitCode, error.Result);
     }
 
     [Fact]
