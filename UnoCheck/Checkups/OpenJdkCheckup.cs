@@ -130,7 +130,7 @@ namespace DotNetCheck.Checkups
 			if (!inAppContainer)
 				return NoCompatibleJdkResult(found);
 
-			var message = $"No compatible OpenJDK {MajorVersion} was found in the known locations or JAVA_HOME. {SandboxedSearchNote}";
+			var message = $"No compatible OpenJDK {MajorVersion} was found in the known locations, the Microsoft installer's record or JAVA_HOME. {SandboxedSearchNote}";
 			ReportStatus(message, Status.Error);
 			return new DiagnosticResult(Status.Error, this, message);
 		}
@@ -268,6 +268,9 @@ namespace DotNetCheck.Checkups
 
 				SearchDirectoryForJdks(paths,
 					Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ProgramFiles), "Microsoft", "Jdk"), true);
+
+				foreach (var folder in InstalledMicrosoftJdkFolders())
+					SearchDirectoryForJdks(paths, folder, true);
 			}
 			else if (Util.IsMac)
 			{
@@ -326,6 +329,40 @@ namespace DotNetCheck.Checkups
 				.GroupBy(i => i.JavaC.FullName)
 				.Select(g => g.First());
 		}
+
+		// The Microsoft OpenJDK installer records each JDK's folder here, a custom one too. A registry read asks a
+		// sandboxed caller nothing, unlike a search of the PATH.
+		const string MicrosoftJdkKey = @"SOFTWARE\Microsoft\JDK";
+
+		static IEnumerable<string> InstalledMicrosoftJdkFolders()
+		{
+			try
+			{
+				using var jdks = Microsoft.Win32.Registry.LocalMachine.OpenSubKey(MicrosoftJdkKey);
+				if (jdks is null)
+					return [];
+
+				return MicrosoftJdkInstallFolders(jdks.GetSubKeyNames(), version => ReadMsiPath(jdks, version)).ToList();
+			}
+			catch (Exception ex)
+			{
+				Util.Exception(ex);
+				return [];
+			}
+		}
+
+		static string ReadMsiPath(Microsoft.Win32.RegistryKey jdks, string version)
+		{
+			using var msi = jdks.OpenSubKey(version + @"\hotspot\MSI");
+			return msi?.GetValue("Path") as string;
+		}
+
+		/// <summary>The install folders the Microsoft OpenJDK installer recorded, one per version that has one.</summary>
+		/// <param name="versions">The versions under <c>HKLM\SOFTWARE\Microsoft\JDK</c>.</param>
+		/// <param name="msiPathOf">Reads a version's <c>hotspot\MSI</c> <c>Path</c> value.</param>
+		/// <returns>The folders, in the order of <paramref name="versions"/>.</returns>
+		internal static IEnumerable<string> MicrosoftJdkInstallFolders(IEnumerable<string> versions, Func<string, string> msiPathOf)
+			=> versions.Select(msiPathOf).Where(path => !string.IsNullOrWhiteSpace(path));
 
 		void SearchDirectoryForJdks(IList<OpenJdkInfo> found, string directory, bool recursive = true)
 		{
