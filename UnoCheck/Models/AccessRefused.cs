@@ -93,7 +93,7 @@ namespace DotNetCheck.Models
 		// "em"). A warning printed before it is not part of it.
 		static (int Start, int Count) LastError(List<string> lines)
 		{
-			var end = lines.FindLastIndex(line => !string.IsNullOrWhiteSpace(line));
+			var end = lines.FindLastIndex(line => !string.IsNullOrWhiteSpace(line) && !IsClixml(line));
 			if (end < 0)
 				return (0, 0);
 
@@ -111,6 +111,10 @@ namespace DotNetCheck.Models
 
 			return (start, end - start + 1);
 		}
+
+		// PowerShell's serialized progress records, which can follow the error on the same stream.
+		static bool IsClixml(string line)
+			=> line.StartsWith(PowerShellClixml, StringComparison.Ordinal) || line.StartsWith("<Objs ", StringComparison.Ordinal);
 
 		static bool IsIndented(string line)
 			=> line.Length > 0 && char.IsWhiteSpace(line[0]);
