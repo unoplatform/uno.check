@@ -73,10 +73,14 @@ public class GitCheckupTests
         {
             File.WriteAllText(Path.Join(home, ".gitconfig"), "[broken");
 
-            if (RunGitVersion(home, new Dictionary<string, string>()) is not int plainExitCode)
-                return; // no git on this machine
+            // No git, or a git that does not read this file, leaves nothing to prove. GIT_CONFIG_GLOBAL needs Git 2.32.
+            if (RunGitVersion(home, new Dictionary<string, string>()) is not int plainExitCode
+                || plainExitCode == 0
+                || !SupportsGlobalConfigOverride())
+            {
+                return;
+            }
 
-            Assert.NotEqual(0, plainExitCode);
             Assert.Equal(0, RunGitVersion(home, GitCheckup.VersionCommand("git").EnvironmentVariables));
         }
         finally
@@ -85,24 +89,47 @@ public class GitCheckupTests
         }
     }
 
+    static bool SupportsGlobalConfigOverride()
+    {
+        var home = Directory.CreateTempSubdirectory("uno-check-git-home-").FullName;
+        try
+        {
+            var (_, output) = RunGit(home, new Dictionary<string, string>());
+            var match = System.Text.RegularExpressions.Regex.Match(output ?? string.Empty, @"(\d+)\.(\d+)");
+            return match.Success
+                && new Version(int.Parse(match.Groups[1].Value), int.Parse(match.Groups[2].Value)) >= new Version(2, 32);
+        }
+        finally
+        {
+            Directory.Delete(home, recursive: true);
+        }
+    }
+
     static int? RunGitVersion(string home, IReadOnlyDictionary<string, string> environment)
+        => RunGit(home, environment).ExitCode;
+
+    // The machine's own git variables are removed, so only the test decides which config files git reads.
+    static (int? ExitCode, string Output) RunGit(string home, IReadOnlyDictionary<string, string> environment)
     {
         var psi = new ProcessStartInfo("git", "--version") { RedirectStandardOutput = true, RedirectStandardError = true };
+        foreach (var inherited in new[] { "GIT_CONFIG_GLOBAL", "GIT_CONFIG_NOSYSTEM", "GIT_CONFIG", "XDG_CONFIG_HOME" })
+            psi.Environment.Remove(inherited);
         psi.Environment["HOME"] = home;
+        psi.Environment["USERPROFILE"] = home;
         foreach (var variable in environment)
             psi.Environment[variable.Key] = variable.Value;
 
         try
         {
             using var process = Process.Start(psi)!;
-            process.StandardOutput.ReadToEnd();
+            var output = process.StandardOutput.ReadToEndAsync();
             process.StandardError.ReadToEnd();
             process.WaitForExit();
-            return process.ExitCode;
+            return (process.ExitCode, output.Result);
         }
         catch (System.ComponentModel.Win32Exception)
         {
-            return null;
+            return (null, null);
         }
     }
 }
