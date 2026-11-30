@@ -87,6 +87,12 @@ Stream guarantees:
   be checked". The report stays `degraded` when nothing else failed, and the exit code is `1`,
   because the environment was not verified. On Linux and macOS a refused access is a fault of
   the install and stays an error.
+- A tool uno-check runs counts as refused only when the refusal is what ended it: the last error
+  it printed names the refused access. A refusal named only in an earlier warning, for example
+  `dotnet workload list` warning about its first-run file before failing on the network, leaves
+  the checkup an error with the tool's own failure. PowerShell prints a refusal as one record
+  (message, position, `+ CategoryInfo`, `+ FullyQualifiedErrorId`), so for it the last record
+  counts, not the last line; a stack trace after the last error line is skipped.
 - After a successful fix the checkup re-runs and emits a **second `checkup_result` for the
   same id with no second `checkup_started`**; the stream rule is last-result-per-id wins. The
   final `report` contains each checkup once, in its final state.
