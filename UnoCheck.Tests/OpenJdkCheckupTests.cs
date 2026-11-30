@@ -224,6 +224,26 @@ public class OpenJdkCheckupTests
     }
 
     [Fact]
+    public void ResultWhenNoneFits_InAnAppContainer_IsAWarningWithNoInstall()
+    {
+        var result = CheckupFor("17.0.19").ResultWhenNoneFits(Array.Empty<OpenJdkInfo>(), inAppContainer: true);
+
+        Assert.Equal(DotNetCheck.Models.Status.Warning, result.Status);
+        Assert.False(result.HasSuggestion);
+        Assert.Contains(OpenJdkCheckup.SandboxedSearchNote, result.Message);
+    }
+
+    [Fact]
+    public void ResultWhenNoneFits_OutsideAnAppContainer_IsTheUsualMissingJdk()
+    {
+        var checkup = CheckupFor("17.0.19");
+
+        var result = checkup.ResultWhenNoneFits(Array.Empty<OpenJdkInfo>(), inAppContainer: false);
+
+        Assert.Equal(checkup.NoCompatibleJdkResult(Array.Empty<OpenJdkInfo>()).Status, result.Status);
+    }
+
+    [Fact]
     public void LastResorts_InAnAppContainer_SearchNothing()
         => Assert.Empty(CheckupFor("17.0.19").LastResorts(inAppContainer: true));
 

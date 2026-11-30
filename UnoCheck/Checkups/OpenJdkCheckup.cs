@@ -72,7 +72,8 @@ namespace DotNetCheck.Checkups
 
 		public override Task<DiagnosticResult> Examine(SharedState history)
 		{
-			var found = WithLastResortsIfNeeded(FindJdks().ToList(), LastResorts(AppContainer.IsCurrentProcess).ToArray())
+			var inAppContainer = AppContainer.IsCurrentProcess;
+			var found = WithLastResortsIfNeeded(FindJdks().ToList(), LastResorts(inAppContainer).ToArray())
 				.GroupBy(j => j.Directory.FullName)
 				.Select(g => g.First())
 				.ToList();
@@ -119,10 +120,19 @@ namespace DotNetCheck.Checkups
             if (ok)
 				return Task.FromResult(DiagnosticResult.Ok(this));
 
-			if (AppContainer.IsCurrentProcess)
-				ReportStatus(SandboxedSearchNote, null);
+			return Task.FromResult(ResultWhenNoneFits(found, inAppContainer));
+		}
 
-			return Task.FromResult(NoCompatibleJdkResult(found));
+		// A sandboxed search skipped the PATH and the Android SDK's JDK setting, so it cannot say a JDK is missing, and
+		// offers no install.
+		internal DiagnosticResult ResultWhenNoneFits(IEnumerable<OpenJdkInfo> found, bool inAppContainer)
+		{
+			if (!inAppContainer)
+				return NoCompatibleJdkResult(found);
+
+			var message = $"OpenJDK {MajorVersion} was not found in the known locations or JAVA_HOME. {SandboxedSearchNote}";
+			ReportStatus(message, Status.Warning);
+			return new DiagnosticResult(Status.Warning, this, message);
 		}
 
 		internal bool IsCompatible(OpenJdkInfo jdk)
@@ -130,7 +140,7 @@ namespace DotNetCheck.Checkups
 				&& (jdk.JavaC.FullName.Contains("microsoft", StringComparison.OrdinalIgnoreCase) || jdk.JavaC.FullName.Contains("openjdk", StringComparison.OrdinalIgnoreCase))
 				&& jdk.Version.IsCompatible(Version, RequireExact ? Version : null);
 
-		internal const string SandboxedSearchNote = "Running sandboxed: only the known locations and JAVA_HOME were searched, not the PATH.";
+		internal const string SandboxedSearchNote = "Running sandboxed, the PATH and the Android SDK's JDK setting were not searched, so a JDK installed only there is not seen.";
 
 		// In an AppContainer only the known locations are searched; a JDK found nowhere else is reported missing.
 		internal IReadOnlyList<Func<IReadOnlyCollection<OpenJdkInfo>, IEnumerable<OpenJdkInfo>>> LastResorts(bool inAppContainer)
