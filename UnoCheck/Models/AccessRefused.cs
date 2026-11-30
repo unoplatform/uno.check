@@ -24,6 +24,7 @@ namespace DotNetCheck.Models
 		const string SecurityExceptionName = "System.Security.SecurityException";
 		const string PowerShellRecordEnd = "+ FullyQualifiedErrorId";
 		const string PowerShellClixml = "#< CLIXML";
+		const string PowerShellClixmlObjects = "<Objs ";
 		const string DeniedPathStart = "Access to the path";
 		const string DeniedPathEnd = "denied";
 		const string DeniedRegistry = "Requested registry access is not allowed";
@@ -84,7 +85,7 @@ namespace DotNetCheck.Models
 			// PowerShell prints its message, which can be translated, on the first line of the error record, and the
 			// exception type only on the record's "+ CategoryInfo" and "+ FullyQualifiedErrorId" lines.
 			return IsPowerShellErrorDetail(lines[refusal])
-				? PowerShellRecordMessage(lines, refusal)
+				? lines[start]
 				: lines[refusal];
 		}
 
@@ -107,6 +108,10 @@ namespace DotNetCheck.Models
 			{
 				while (start > 0 && IsIndented(lines[start]) && !string.IsNullOrWhiteSpace(lines[start - 1]))
 					start--;
+
+				// No unindented line heads it, so nothing ties the earlier lines to the error: only the last one counts.
+				if (IsIndented(lines[start]))
+					start = end;
 			}
 
 			return (start, end - start + 1);
@@ -114,23 +119,13 @@ namespace DotNetCheck.Models
 
 		// PowerShell's serialized progress records, which can follow the error on the same stream.
 		static bool IsClixml(string line)
-			=> line.StartsWith(PowerShellClixml, StringComparison.Ordinal) || line.StartsWith("<Objs ", StringComparison.Ordinal);
+			=> line.StartsWith(PowerShellClixml, StringComparison.Ordinal) || line.StartsWith(PowerShellClixmlObjects, StringComparison.Ordinal);
 
 		static bool IsIndented(string line)
 			=> line.Length > 0 && char.IsWhiteSpace(line[0]);
 
-		static string PowerShellRecordMessage(List<string> lines, int detailLine)
-		{
-			var start = detailLine;
-			while (start > 0 && !string.IsNullOrWhiteSpace(lines[start - 1]) && !EndsPowerShellRecord(lines[start - 1]))
-				start--;
-
-			return lines.Skip(start).FirstOrDefault(line => !string.IsNullOrWhiteSpace(line) && !EndsPowerShellRecord(line));
-		}
-
 		static bool EndsPowerShellRecord(string line)
-			=> line.TrimStart().StartsWith(PowerShellRecordEnd, StringComparison.Ordinal)
-				|| line.StartsWith(PowerShellClixml, StringComparison.Ordinal);
+			=> line.TrimStart().StartsWith(PowerShellRecordEnd, StringComparison.Ordinal) || IsClixml(line);
 
 		static bool NamesRefusal(string line)
 			=> line.Contains(ExceptionName, StringComparison.Ordinal)
