@@ -73,7 +73,7 @@ namespace DotNetCheck.Checkups
 		public override Task<DiagnosticResult> Examine(SharedState history)
 		{
 			var inAppContainer = AppContainer.IsCurrentProcess;
-			var found = WithLastResortsIfNeeded(FindJdks().ToList(), LastResorts(inAppContainer).ToArray())
+			var found = WithLastResortsIfNeeded(FindJdks(inAppContainer).ToList(), LastResorts(inAppContainer).ToArray())
 				.GroupBy(j => j.Directory.FullName)
 				.Select(g => g.First())
 				.ToList();
@@ -130,7 +130,7 @@ namespace DotNetCheck.Checkups
 			if (!inAppContainer)
 				return NoCompatibleJdkResult(found);
 
-			var message = $"No compatible OpenJDK {MajorVersion} was found in the known locations or JAVA_HOME. {SandboxedSearchNote}";
+			var message = $"No compatible OpenJDK {MajorVersion} was found in the known locations, the Microsoft installer's record or JAVA_HOME. {SandboxedSearchNote}";
 			ReportStatus(message, Status.Error);
 			return new DiagnosticResult(Status.Error, this, message);
 		}
@@ -241,7 +241,7 @@ namespace DotNetCheck.Checkups
 			return $"{requirement} is required, but none of the JDKs found is compatible: {string.Join(", ", names)}.";
 		}
 
-		IEnumerable<OpenJdkInfo> FindJdks()
+		IEnumerable<OpenJdkInfo> FindJdks(bool inAppContainer)
 		{
 			var paths = new List<OpenJdkInfo>();
 
@@ -268,6 +268,14 @@ namespace DotNetCheck.Checkups
 
 				SearchDirectoryForJdks(paths,
 					Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ProgramFiles), "Microsoft", "Jdk"), true);
+
+				// Only in an AppContainer, which is never elevated: elsewhere a recorded folder a standard user can write
+				// would have its javac run by an elevated uno-check.
+				if (inAppContainer)
+				{
+					foreach (var folder in InstalledMicrosoftJdkFolders())
+						AddJavaCIn(paths, folder);
+				}
 			}
 			else if (Util.IsMac)
 			{
@@ -326,6 +334,57 @@ namespace DotNetCheck.Checkups
 				.GroupBy(i => i.JavaC.FullName)
 				.Select(g => g.First());
 		}
+
+		// The Microsoft OpenJDK installer records each JDK's folder here, a custom one too.
+		const string MicrosoftJdkKey = @"SOFTWARE\Microsoft\JDK";
+
+#pragma warning disable CA1416 // Windows only: reached from FindJdks alone, after its Util.IsWindows guard
+		static IEnumerable<string> InstalledMicrosoftJdkFolders()
+		{
+			try
+			{
+				using var machine = Microsoft.Win32.RegistryKey.OpenBaseKey(Microsoft.Win32.RegistryHive.LocalMachine, Microsoft.Win32.RegistryView.Registry64);
+				using var jdks = machine.OpenSubKey(MicrosoftJdkKey);
+				if (jdks is null)
+					return [];
+
+				return MicrosoftJdkInstallFolders(jdks.GetSubKeyNames(), version => ReadMsiPath(jdks, version)).ToList();
+			}
+			catch (Exception ex)
+			{
+				Util.Exception(ex);
+				return [];
+			}
+		}
+
+		static string ReadMsiPath(Microsoft.Win32.RegistryKey jdks, string version)
+		{
+			using var msi = jdks.OpenSubKey(version + @"\hotspot\MSI");
+			return msi?.GetValue("Path") as string;
+		}
+#pragma warning restore CA1416
+
+		// One file, not a search of the folder: a folder the sandbox may not read must not fail the check.
+		void AddJavaCIn(IList<OpenJdkInfo> found, string jdkFolder)
+		{
+			try
+			{
+				var javac = Path.Combine(jdkFolder, "bin", $"javac{PlatformJavaCExtension}");
+				if (File.Exists(javac) && !found.Any(jdk => jdk.JavaC.FullName.Equals(javac, StringComparison.OrdinalIgnoreCase)))
+					found.Add(GetJavaJdkInfo(javac));
+			}
+			catch (Exception ex)
+			{
+				Util.Exception(ex);
+			}
+		}
+
+		/// <summary>The install folders the Microsoft OpenJDK installer recorded, one per version that has one.</summary>
+		/// <param name="versions">The versions under <c>HKLM\SOFTWARE\Microsoft\JDK</c>.</param>
+		/// <param name="msiPathOf">Reads a version's <c>hotspot\MSI</c> <c>Path</c> value.</param>
+		/// <returns>The folders, in the order of <paramref name="versions"/>.</returns>
+		internal static IEnumerable<string> MicrosoftJdkInstallFolders(IEnumerable<string> versions, Func<string, string> msiPathOf)
+			=> versions.Select(msiPathOf).Where(path => !string.IsNullOrWhiteSpace(path));
 
 		void SearchDirectoryForJdks(IList<OpenJdkInfo> found, string directory, bool recursive = true)
 		{

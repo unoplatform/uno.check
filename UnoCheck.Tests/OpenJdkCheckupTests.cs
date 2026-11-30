@@ -259,4 +259,25 @@ public class OpenJdkCheckupTests
     [Fact]
     public void AppContainer_TheTestRun_IsNotInOne()
         => Assert.False(AppContainer.IsCurrentProcess);
+
+    // The Microsoft OpenJDK installer records each JDK's folder, a custom one too, under HKLM\SOFTWARE\Microsoft\JDK (#658).
+    [Fact]
+    public void MicrosoftJdkInstallFolders_ReadsEachVersionsInstallPath()
+    {
+        var paths = new Dictionary<string, string?>
+        {
+            ["11.0.16.101"] = @"C:\Program Files\Microsoft\jdk-11.0.16.101-hotspot\",
+            ["17.0.16.8"] = @"D:\Tools\MyJdk17\",
+            ["21.0.1"] = null,
+            ["broken"] = "  ",
+        };
+
+        var folders = OpenJdkCheckup.MicrosoftJdkInstallFolders(paths.Keys, version => paths[version]);
+
+        Assert.Equal([@"C:\Program Files\Microsoft\jdk-11.0.16.101-hotspot\", @"D:\Tools\MyJdk17\"], folders);
+    }
+
+    [Fact]
+    public void MicrosoftJdkInstallFolders_NoKey_FindsNothing()
+        => Assert.Empty(OpenJdkCheckup.MicrosoftJdkInstallFolders([], _ => throw new InvalidOperationException("not read")));
 }
