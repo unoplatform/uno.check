@@ -1,3 +1,4 @@
+using DotNetCheck.Checkups;
 using DotNetCheck.Cli;
 using DotNetCheck.DotNet;
 using DotNetCheck.Models;
@@ -181,6 +182,26 @@ public class DotNetSdkSelectionTests
 
         Assert.Null(selection.Sdk);
         Assert.Null(selection.Error);
+    }
+
+    [Theory]
+    [InlineData("10.0.101", true)]
+    [InlineData(" 10.0.101 ", true)]
+    [InlineData("10.0.102", false)]
+    [InlineData("10.0.404", false)]
+    [InlineData("", false)]
+    [InlineData(null, false)]
+    public void A_Request_Is_Met_By_Installing_Only_When_It_Is_The_Manifests_Own_Version(string? requested, bool expected)
+        => Assert.Equal(expected, DotNetCheckup.IsMetByInstalling(requested!, Manifest("10.0.101")));
+
+    [Fact]
+    public void A_Requested_Sdk_Is_Rejected_Even_When_No_Sdk_Is_Installed()
+    {
+        var selection = DotNetSdkSelector.Select([], Manifest("10.0.101"), "10.0.404", null);
+
+        Assert.Null(selection.Sdk);
+        Assert.Contains("10.0.404", selection.Error);
+        Assert.Contains("none", selection.Error);
     }
 
     [Theory]

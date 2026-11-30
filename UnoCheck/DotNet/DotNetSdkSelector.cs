@@ -129,16 +129,17 @@ namespace DotNetCheck.DotNet
 		{
 			var warnings = new List<string>();
 			required ??= [];
+			installed ??= [];
 
-			if (installed is null || installed.Count == 0)
-				return new DotNetSdkSelection(null, DotNetSdkSelectionSource.Newest, warnings);
-
+			// An explicit request is validated even with no SDK installed: the SDK-install fix would put the
+			// manifest's SDK there, not the requested one, and the request would then fail after the fix.
 			if (!string.IsNullOrWhiteSpace(requestedVersion))
 			{
 				var requested = FindInstalled(installed, requestedVersion);
 
 				if (requested is null)
-					return Failed($"The requested .NET SDK {requestedVersion} (--dotnet-sdk-version) is not installed. Installed: {Describe(installed)}.");
+					return Failed($"The requested .NET SDK {requestedVersion} (--dotnet-sdk-version) is not installed. Installed: {(installed.Count == 0 ? "none" : Describe(installed))}. "
+						+ "Install it, or omit --dotnet-sdk-version.");
 
 				if (required.Count > 0 && !IsSameDotNet(requested.Version, required))
 				{
@@ -148,6 +149,9 @@ namespace DotNetCheck.DotNet
 
 				return new DotNetSdkSelection(requested, DotNetSdkSelectionSource.Requested, warnings);
 			}
+
+			if (installed.Count == 0)
+				return new DotNetSdkSelection(null, DotNetSdkSelectionSource.Newest, warnings);
 
 			if (globalJson is not null)
 			{

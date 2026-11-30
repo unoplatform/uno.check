@@ -74,7 +74,10 @@ namespace DotNetCheck.Checkups
 
 			history.ContributeState(this, StateKey.DotNetSdkSelection, selection);
 
-			if (selection.Error is not null)
+			// A request for the very SDK the manifest requires is met by the install below, so it is not an error yet
+			var requestedVersion = history.TryGetState<string>(StateKey.EntryPoint, StateKey.DotNetSdkVersion, out var requested) ? requested : null;
+
+			if (selection.Error is not null && !IsMetByInstalling(requestedVersion, missingSdks))
 				return new DiagnosticResult(Status.Error, this, selection.Error);
 
 			// The one SDK the workloads are checked and installed with
@@ -121,6 +124,14 @@ namespace DotNetCheck.Checkups
 				? new DiagnosticResult(Status.Warning, this, string.Join(" ", selection.Warnings))
 				: new DiagnosticResult(Status.Ok, this);
 		}
+
+		/// <summary>
+		/// Whether the SDK that was requested is exactly one the fix installs. The remedies install the manifest's
+		/// version and nothing newer, so only an equal version is met by it.
+		/// </summary>
+		internal static bool IsMetByInstalling(string requestedVersion, IEnumerable<Manifest.DotNetSdk> missingSdks)
+			=> NuGetVersion.TryParse(requestedVersion?.Trim(), out var requested)
+				&& missingSdks.Any(ms => NuGetVersion.TryParse(ms.Version, out var version) && version == requested);
 
 		internal static string DescribeSelection(DotNetSdkSelection selection)
 		{
