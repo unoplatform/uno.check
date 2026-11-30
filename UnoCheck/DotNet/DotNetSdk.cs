@@ -37,8 +37,9 @@ namespace DotNetCheck.DotNet
 				&& state.TryGetEnvironmentVariable("DOTNET_ROOT", out var root)
 				&& !string.IsNullOrEmpty(root))
 			{
+				// A runtime-only root has no sdk folder; SDK commands then need the dotnet on the PATH.
 				var executable = Path.Combine(root, DotNetExeName);
-				if (File.Exists(executable))
+				if (File.Exists(executable) && Directory.Exists(Path.Combine(root, "sdk")))
 				{
 					return executable;
 				}
