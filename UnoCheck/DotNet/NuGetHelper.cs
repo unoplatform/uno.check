@@ -44,21 +44,28 @@ internal static class NuGetHelper
         using var linked = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
         linked.CancelAfter(timeout);
 
+        // Failures are logged after all lookups finish: the log file sink isn't synchronized, and a write error
+        // in one lookup must not discard the versions the healthy sources returned.
         var lookups = await Task.WhenAll(sources.Select(async source =>
         {
             try
             {
-                return await getVersions(source, linked.Token).ConfigureAwait(false);
+                return (Versions: await getVersions(source, linked.Token).ConfigureAwait(false), Error: (string?)null);
             }
             catch (Exception ex)
             {
                 cancellationToken.ThrowIfCancellationRequested();
-                Util.Log($"Could not query the NuGet source '{source.Name}': {ex.Message}");
-                return Enumerable.Empty<NuGetVersion>();
+                return (Versions: Enumerable.Empty<NuGetVersion>(), Error: $"Could not query the NuGet source '{source.Name}': {ex.Message}");
             }
         })).ConfigureAwait(false);
 
-        return lookups.SelectMany(versions => versions).DefaultIfEmpty().Max();
+        foreach (var lookup in lookups)
+        {
+            if (lookup.Error is not null)
+                Util.Log(lookup.Error);
+        }
+
+        return lookups.SelectMany(lookup => lookup.Versions).DefaultIfEmpty().Max();
     }
 
     private static async Task<IEnumerable<NuGetVersion>> GetVersionsAsync(

@@ -108,6 +108,41 @@ public sealed class NuGetSourceConfigurationTests : IDisposable
     }
 
     [Fact]
+    public async Task FailuresOfSeveralSourcesAreLoggedWithoutLosingTheHealthyResults()
+    {
+        var logFile = Path.Combine(_directory, "uno-check.log");
+        (bool verbose, string? file) = (Util.Verbose, Util.LogFile);
+        Util.Verbose = true;
+        Util.LogFile = logFile;
+
+        try
+        {
+            PackageSource[] sources = [new("https://a.example/index.json", "a"), new("https://b.example/index.json", "b"), new("https://c.example/index.json", "c")];
+
+            var latest = await NuGetHelper.GetLatestPackageVersionAsync(
+                sources,
+                async (source, _) =>
+                {
+                    await Task.Yield();
+                    return source.Name == "c"
+                        ? [NuGetVersion.Parse("4.0.0")]
+                        : throw new HttpRequestException($"{source.Name} unreachable");
+                },
+                TimeSpan.FromSeconds(5));
+
+            Assert.Equal(NuGetVersion.Parse("4.0.0"), latest);
+            var log = File.ReadAllText(logFile);
+            Assert.Contains("'a'", log);
+            Assert.Contains("'b'", log);
+        }
+        finally
+        {
+            Util.Verbose = verbose;
+            Util.LogFile = file;
+        }
+    }
+
+    [Fact]
     public async Task LookupYieldsNothingWhenNoSourceCanAnswer()
     {
         PackageSource[] sources = [new("https://a.example/index.json", "a")];
