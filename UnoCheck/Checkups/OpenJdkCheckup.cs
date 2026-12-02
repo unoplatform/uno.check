@@ -147,12 +147,8 @@ namespace DotNetCheck.Checkups
 
 			if (Util.IsLinux)
 			{
-				var description = message is null
-					? $"OpenJDK {MajorVersion} is missing, follow the installation instructions here: {LinuxInstallUrl}"
-					: $"Follow the installation instructions here: {LinuxInstallUrl}";
-
 				return new DiagnosticResult(Status.Error, this, message,
-					new Suggestion($"Install OpenJDK{MajorVersion}", description));
+					new Suggestion($"Install OpenJDK{MajorVersion}", LinuxInstallDescription(missing: message is null)));
 			}
 			else
 			{
@@ -161,6 +157,14 @@ namespace DotNetCheck.Checkups
 					new Suggestion($"Install OpenJDK{MajorVersion}",
 						new BootsSolution(url, $"Download and Install Microsoft OpenJDK {MajorVersion}")));
 			}
+		}
+
+		// The linked steps install the newest JDK, not necessarily the required major version, so the package is named.
+		internal string LinuxInstallDescription(bool missing)
+		{
+			var install = $"Install the msopenjdk-{MajorVersion} package, following the steps for your distribution here: {LinuxInstallUrl}";
+
+			return missing ? $"OpenJDK {MajorVersion} is missing. {install}" : install;
 		}
 
 		internal static string FormatIncompatibleMessage(string requirement, IEnumerable<OpenJdkInfo> found)

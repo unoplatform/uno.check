@@ -83,6 +83,17 @@ public class OpenJdkCheckupTests
     }
 
     [Fact]
+    public void TheLinuxSuggestionNamesThePackageOfTheRequiredMajorVersion()
+    {
+        var checkup = CheckupFor("21.0.13.1");
+        const string Install = "Install the msopenjdk-21 package, following the steps for your distribution here: "
+            + "https://learn.microsoft.com/en-us/java/openjdk/install#install-on-linux";
+
+        Assert.Equal($"OpenJDK 21 is missing. {Install}", checkup.LinuxInstallDescription(missing: true));
+        Assert.Equal(Install, checkup.LinuxInstallDescription(missing: false));
+    }
+
+    [Fact]
     public void AJavacWhoseVersionIsNotRecognizedIsNamed()
     {
         var unreadable = Jdk("/usr/lib/jvm/msopenjdk-17-amd64", null);
