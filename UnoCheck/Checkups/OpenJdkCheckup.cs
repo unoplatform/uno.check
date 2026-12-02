@@ -41,7 +41,7 @@ namespace DotNetCheck.Checkups
 		internal string Requirement
 			=> RequireExact ? $"OpenJDK {Version}" : $"OpenJDK {Version} or later";
 
-		const string LinuxInstallUrl = "https://learn.microsoft.com/en-us/java/openjdk/install#install-on-ubuntu";
+		const string LinuxInstallUrl = "https://learn.microsoft.com/en-us/java/openjdk/install#install-on-linux";
 
 		public string MajorVersion
 		{
