@@ -38,6 +38,10 @@ git clone https://github.com/unoplatform/uno.check.git
 cd uno.check
 ```
 
+### Install the .NET 10 SDK
+
+The repository builds with a .NET 10 SDK: [`global.json`](global.json) asks for 10.0.100 or any later 10.0 SDK. Newer majors, such as .NET 11, are not used, so install a .NET 10 SDK even if you already have a newer one.
+
 ### Run your IDE as Administrator
 
 Uno.Check requires **Administrator** permissions to run so make sure to run your IDE elevated.

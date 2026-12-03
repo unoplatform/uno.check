@@ -20,6 +20,10 @@ concurrency:
   cancel-in-progress: true
 
 env:
+  # The base SDK of the Validate Tool jobs. Build and Run Unit Tests use the SDK that global.json pins
+  # instead (issue #650). Keep this a 10.0 SDK at or above global.json's version: dotnet/nbgv installs
+  # its tool from the repository root, where global.json applies, and in testwin DOTNET_INSTALL_DIR
+  # holds only this SDK.
   DOTNET_VERSION: '10.0.302'
 
 jobs:
@@ -35,7 +39,7 @@ jobs:
     - name: Setup .NET
       uses: actions/setup-dotnet@v5
       with:
-        dotnet-version: '${{ env.DOTNET_VERSION }}'
+        global-json-file: global.json
 
     - uses: dotnet/nbgv@f088059084cb5d872e9d1a994433ca6440c2bf72 # v0.4.2
       id: nbgv
@@ -73,7 +77,7 @@ jobs:
       - name: Setup .NET SDK
         uses: actions/setup-dotnet@v5
         with:
-          dotnet-version: '${{ env.DOTNET_VERSION }}'
+          global-json-file: global.json
 
       - name: Run Tests
         run: |
@@ -183,9 +187,13 @@ jobs:
           toolVersion: 3.6.139
           setAllVars: true
 
+      # uno-check runs outside the repository, as on a user's machine. In the repository, global.json would
+      # pick the SDK for the dotnet commands uno-check starts in the current folder, such as
+      # `dotnet new install` (issue #650).
       - name: Install and Run Previous Tool
         if: ${{ contains(matrix.previous_tool_version, '.') }}
         shell: pwsh
+        working-directory: ${{ runner.temp }}
         run: |
           Write-Output "PACKAGE VERSION: ${{ steps.nbgv.outputs.SemVer2 }}"
           $ProgressPreference = 'SilentlyContinue'
@@ -196,12 +204,13 @@ jobs:
 
       - name: Install and Run Tool
         shell: pwsh
+        working-directory: ${{ runner.temp }}
         run: |
           Write-Output "PACKAGE VERSION: ${{ steps.nbgv.outputs.SemVer2 }}"
           $ProgressPreference = 'SilentlyContinue'
           & dotnet --list-sdks
-          & dotnet tool install --global --version ${{ steps.nbgv.outputs.SemVer2 }} --add-source NuGet\ uno.check
-          & uno-check --ci --fix --non-interactive --verbose --manifest ${{ matrix.manifest }} --skip xcode --skip vswin --skip vsmac --skip wsl --skip edgewebview2 ${{ matrix.tool_params }}
+          & dotnet tool install --global --version ${{ steps.nbgv.outputs.SemVer2 }} --add-source "${{ github.workspace }}\NuGet" uno.check
+          & uno-check --ci --fix --non-interactive --verbose --manifest "${{ github.workspace }}\${{ matrix.manifest }}" --skip xcode --skip vswin --skip vsmac --skip wsl --skip edgewebview2 ${{ matrix.tool_params }}
 
   testmac:
     name: Validate Tool - macOS - ${{ matrix.manifest_name }}/${{ matrix.os }}
@@ -297,9 +306,13 @@ jobs:
           toolVersion: 3.6.139
           setAllVars: true
 
+      # uno-check runs outside the repository, as on a user's machine. In the repository, global.json would
+      # pick the SDK for the dotnet commands uno-check starts in the current folder, such as
+      # `dotnet new install` (issue #650).
       - name: Install and Run Previous Tool
         if: ${{ contains(matrix.previous_tool_version, '.') }}
         shell: pwsh
+        working-directory: ${{ runner.temp }}
         run: |
           Write-Output "PACKAGE VERSION: ${{ steps.nbgv.outputs.SemVer2 }}"
           $ProgressPreference = 'SilentlyContinue'
@@ -310,12 +323,13 @@ jobs:
 
       - name: Install and Run Tool
         shell: pwsh
+        working-directory: ${{ runner.temp }}
         run: |
           Write-Output "PACKAGE VERSION: ${{ steps.nbgv.outputs.SemVer2 }}"
           $ProgressPreference = 'SilentlyContinue'
           & dotnet --list-sdks
-          & dotnet tool install --global --version ${{ steps.nbgv.outputs.SemVer2 }} --add-source NuGet/ uno.check
-          & uno-check --ci --fix --non-interactive --verbose --skip xcode --skip vswin --skip vsmac --skip wsl --skip edgewebview2 --manifest ${{ matrix.manifest }} ${{ matrix.tool_params }}
+          & dotnet tool install --global --version ${{ steps.nbgv.outputs.SemVer2 }} --add-source "${{ github.workspace }}/NuGet" uno.check
+          & uno-check --ci --fix --non-interactive --verbose --skip xcode --skip vswin --skip vsmac --skip wsl --skip edgewebview2 --manifest "${{ github.workspace }}/${{ matrix.manifest }}" ${{ matrix.tool_params }}
 
   testlinux:
     name: Validate Tool - Linux - ${{ matrix.manifest_name }}
@@ -440,9 +454,13 @@ jobs:
           echo "JAVA_HOME=${jdk_home}" >> "$GITHUB_ENV"
           echo "${jdk_home}/bin" >> "$GITHUB_PATH"
 
+      # uno-check runs outside the repository, as on a user's machine. In the repository, global.json would
+      # pick the SDK for the dotnet commands uno-check starts in the current folder, such as
+      # `dotnet new install` (issue #650).
       - name: Install and Run Previous Tool
         if: ${{ contains(matrix.previous_tool_version, '.') }}
         shell: pwsh
+        working-directory: ${{ runner.temp }}
         run: |
           Write-Output "PACKAGE VERSION: ${{ steps.nbgv.outputs.SemVer2 }}"
           $ProgressPreference = 'SilentlyContinue'
@@ -453,11 +471,12 @@ jobs:
 
       - name: Install and Run Tool
         shell: pwsh
+        working-directory: ${{ runner.temp }}
         run: |
           Write-Output "PACKAGE VERSION: ${{ steps.nbgv.outputs.SemVer2 }}"
           $ProgressPreference = 'SilentlyContinue'
-          & dotnet tool install --global --version ${{ steps.nbgv.outputs.SemVer2 }} --add-source NuGet/ uno.check
-          & uno-check --ci --fix --verbose --non-interactive --verbose --manifest ${{ matrix.manifest }} --skip xcode --skip vswin --skip vsmac --skip wsl --skip edgewebview2 ${{ matrix.tool_params }}
+          & dotnet tool install --global --version ${{ steps.nbgv.outputs.SemVer2 }} --add-source "${{ github.workspace }}/NuGet" uno.check
+          & uno-check --ci --fix --verbose --non-interactive --verbose --manifest "${{ github.workspace }}/${{ matrix.manifest }}" --skip xcode --skip vswin --skip vsmac --skip wsl --skip edgewebview2 ${{ matrix.tool_params }}
 
   sign:
     name: Sign Package
@@ -480,10 +499,12 @@ jobs:
           name: NuGet
           path: artifacts\NuGet
 
+      # global.json also applies to `dotnet tool install` below, which runs in the repository.
       - name: Setup .NET SDK
         uses: actions/setup-dotnet@v5
         with:
           dotnet-version: '9.0.x'
+          global-json-file: global.json
 
       # Install the code signing tool    
       - name: Install Sign CLI tool

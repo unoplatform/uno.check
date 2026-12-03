@@ -40,6 +40,8 @@ Solution: `Uno.Check.sln`
 
 ### Local Build (PowerShell)
 
+`global.json` pins the .NET 10 SDK (`10.0.100`, `rollForward: latestFeature`), so a .NET 10 SDK must be installed. CI's Build and Run Unit Tests jobs read their SDK from the same file, so moving to another SDK is a `global.json` change. `DOTNET_VERSION` in `ci.yml`, the Validate Tool jobs' base SDK, must stay an SDK that `global.json` accepts.
+
 ```pwsh
 # Restore dependencies
 dotnet restore Uno.Check.sln
@@ -61,6 +63,7 @@ dotnet build Uno.Check.sln -c Release "/clp:WarningsOnly;Summary"
 In order to update the workloads manifest to the latest version, you need to:
 
 - Install the latest (or otherwise specified by user directives) .NET in a custom folder, in order to avoid inheriting the build agent's .NET SDK
+- Run the `dotnet workload` commands below from a folder outside this repository. In the repository, `global.json` selects a .NET 10 SDK, so a custom install without one fails with "A compatible .NET SDK was not found", and one with a 10.0 SDK reports that SDK's workloads instead of the requested one's.
 - Install the following workloads:
 
     ```bash
