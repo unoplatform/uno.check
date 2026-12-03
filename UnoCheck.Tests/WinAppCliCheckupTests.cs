@@ -124,6 +124,13 @@ public class WinAppCliCheckupTests
 		Assert.False(sut.ShouldExamine(new SharedState()));
 	}
 
+	[Theory]
+	[InlineData(Platform.Windows, true)]
+	[InlineData(Platform.OSX, false)]
+	[InlineData(Platform.Linux, false)]
+	public void OnlyWindowsIsSupported(Platform platform, bool expected)
+		=> Assert.Equal(expected, new WinAppCliCheckup().IsPlatformSupported(platform));
+
 	private static DotNetCheck.Manifest.Manifest ManifestTargetingWindows()
 		=> new() { Check = new() { VSWin = new DotNetCheck.Manifest.MinExactVersion() } };
 
