@@ -22,7 +22,7 @@ internal static class TelemetryClient
     {
         try
         {
-            _telemetry = new Telemetry(InstrumentationKey, "uno/uno-check", typeof(TelemetryClient).Assembly);
+            _telemetry = Create();
         }
         catch (Exception e)
         {
@@ -31,6 +31,12 @@ internal static class TelemetryClient
 #endif
         }
     }
+
+    internal static Telemetry Create()
+        => new Telemetry(InstrumentationKey, "uno/uno-check", typeof(TelemetryClient).Assembly);
+
+    internal static bool IsEnabled()
+        => Create().Enabled;
 
     public static void TrackStartCheck(string[] requestedFrameworks, CheckRunTelemetryContext context)
     {
