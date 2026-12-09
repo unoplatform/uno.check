@@ -22,7 +22,7 @@ internal static class TelemetryClient
     {
         try
         {
-            _telemetry = new Telemetry(InstrumentationKey, "uno/uno-check", typeof(TelemetryClient).Assembly);
+            _telemetry = Create();
         }
         catch (Exception e)
         {
@@ -31,6 +31,23 @@ internal static class TelemetryClient
 #endif
         }
     }
+
+    private const string OptOutVariable = "UNO_PLATFORM_TELEMETRY_OPTOUT";
+
+    // Uno.DevTools.Telemetry 1.1.1 reads the opt-out with bool.TryParse, so it ignores the documented "1".
+    // Its enabledProvider disables telemetry when it returns true, and is only used when that parse fails.
+    internal static Telemetry Create()
+        => new Telemetry(
+            InstrumentationKey,
+            "uno/uno-check",
+            typeof(TelemetryClient).Assembly,
+            enabledProvider: () => IsOptOutValue(Environment.GetEnvironmentVariable(OptOutVariable)));
+
+    internal static bool IsOptOutValue(string value)
+        => value?.Trim().ToUpperInvariant() is "1" or "TRUE" or "YES" or "ON";
+
+    internal static bool IsEnabled()
+        => Create().Enabled;
 
     public static void TrackStartCheck(string[] requestedFrameworks, CheckRunTelemetryContext context)
     {
