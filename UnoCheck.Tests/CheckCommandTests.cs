@@ -150,6 +150,36 @@ public class DiagnosticResultTests
     }
 
     [Fact]
+    public void SummaryLine_Uses_Message()
+    {
+        var result = new DiagnosticResult(Status.Error, new TestCheckup(), "Unable to find Java");
+
+        Assert.Equal("Test (test): Unable to find Java", CheckCommand.FormatSummaryLine(result));
+    }
+
+    [Fact]
+    public void SummaryLine_Uses_Suggestion_When_There_Is_No_Message()
+    {
+        // uno.check#538: suggestion-only results printed "openjdk:" with nothing after the colon.
+        var result = new DiagnosticResult(
+            Status.Error,
+            new TestCheckup(),
+            new Suggestion("Install OpenJDK17", "OpenJDK 17 is missing, see [underline]https://example.com[/]"));
+
+        Assert.Equal(
+            "Test (test): Install OpenJDK17 - OpenJDK 17 is missing, see https://example.com",
+            CheckCommand.FormatSummaryLine(result));
+    }
+
+    [Fact]
+    public void SummaryLine_Without_Detail_Has_No_Trailing_Colon()
+    {
+        var result = new DiagnosticResult(Status.Error, new TestCheckup(), "");
+
+        Assert.Equal("Test (test)", CheckCommand.FormatSummaryLine(result));
+    }
+
+    [Fact]
     public void DiagnosticResult_Ok_HasOkStatus()
     {
         // Arrange

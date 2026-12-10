@@ -21,6 +21,23 @@ namespace DotNetCheck.Cli
 {
 	public class CheckCommand : AsyncCommand<CheckSettings>
 	{
+		// Results that carry a suggestion have no Message, so fall back to the suggestion's text (#538).
+		internal static string FormatSummaryLine(DiagnosticResult result)
+		{
+			var detail = result.Message;
+
+			if (string.IsNullOrEmpty(detail) && result.Suggestion is { } suggestion)
+			{
+				detail = string.IsNullOrEmpty(suggestion.Description)
+					? suggestion.Name
+					: $"{suggestion.Name} - {suggestion.Description}";
+			}
+
+			var heading = $"{result.Checkup.Title} ({result.Checkup.Id})";
+
+			return string.IsNullOrEmpty(detail) ? heading : $"{heading}: {Markup.Remove(detail)}";
+		}
+
 		public override async Task<int> ExecuteAsync(CommandContext context, CheckSettings settings)
 		{
 			var sw = Stopwatch.StartNew();
@@ -509,7 +526,7 @@ namespace DotNetCheck.Cli
 				AnsiConsole.Console.WriteLine();
 
 				foreach (var ec in erroredChecks)
-					Util.Log($"{ec.Checkup.Id}: {ec.Message}");
+					Util.Log(FormatSummaryLine(ec));
 
 				AnsiConsole.MarkupLine($"[bold red]{Icon.Bell} There were one or more problems detected.[/]");
 				AnsiConsole.MarkupLine($"[bold red]Please review the errors and correct them and run {ToolInfo.ToolCommand} again.[/]");
@@ -522,7 +539,7 @@ namespace DotNetCheck.Cli
 				AnsiConsole.Console.WriteLine();
 
 				foreach (var wc in warningChecks)
-					Util.Log($"{wc.Checkup.Id}: {wc.Message}");
+					Util.Log(FormatSummaryLine(wc));
 
 				AnsiConsole.Console.WriteLine();
 				AnsiConsole.MarkupLine($"[bold darkorange3_1]{Icon.Warning} Things look almost great, except some pesky warning(s) which may or may not be a problem, but at least if they are, you'll know where to start searching![/]");
