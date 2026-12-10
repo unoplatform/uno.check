@@ -72,6 +72,22 @@ public class OpenJdkCheckupTests
     }
 
     [Fact]
+    public void TheLinuxSuggestionNamesTheVersionedPackage()
+    {
+        // uno.check#537: the linked instructions install the latest OpenJDK by default, not the required major.
+        if (!System.Runtime.InteropServices.RuntimeInformation.IsOSPlatform(System.Runtime.InteropServices.OSPlatform.Linux))
+        {
+            return;
+        }
+
+        var missing = CheckupFor("17.0.19").NoCompatibleJdkResult(Array.Empty<OpenJdkInfo>());
+        var older = CheckupFor("17.0.19").NoCompatibleJdkResult(new[] { Jdk("/usr/lib/jvm/temurin-17-jdk-amd64", "17.0.16") });
+
+        Assert.Contains("msopenjdk-17", missing.Suggestion.Description);
+        Assert.Contains("msopenjdk-17", older.Suggestion.Description);
+    }
+
+    [Fact]
     public void AnOlderJdkIsNamedRatherThanReportedMissing()
     {
         var result = CheckupFor("17.0.19").NoCompatibleJdkResult(new[] { Jdk("/usr/lib/jvm/temurin-17-jdk-amd64", "17.0.16") });

@@ -147,9 +147,11 @@ namespace DotNetCheck.Checkups
 
 			if (Util.IsLinux)
 			{
+				// The instructions' default package is the latest OpenJDK, so name the versioned one.
+				var instructions = $"Install the msopenjdk-{MajorVersion} package, following the instructions here: {LinuxInstallUrl}";
 				var description = message is null
-					? $"OpenJDK {MajorVersion} is missing, follow the installation instructions here: {LinuxInstallUrl}"
-					: $"Follow the installation instructions here: {LinuxInstallUrl}";
+					? $"OpenJDK {MajorVersion} is missing. {instructions}"
+					: instructions;
 
 				return new DiagnosticResult(Status.Error, this, message,
 					new Suggestion($"Install OpenJDK{MajorVersion}", description));
