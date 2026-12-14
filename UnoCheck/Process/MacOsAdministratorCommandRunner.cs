@@ -42,6 +42,8 @@ namespace DotNetCheck
 
 			cancellationToken.ThrowIfCancellationRequested();
 
+			Util.LogElevatedCommand(Util.ElevationMethod.MacOsAdministratorDialog, executable, arguments);
+
 			var commandLine = BuildCommandLine(executable, arguments);
 			var runner = new ShellProcessRunner(new ShellProcessRunnerOptions(OsascriptPath, string.Empty, cancellationToken)
 			{

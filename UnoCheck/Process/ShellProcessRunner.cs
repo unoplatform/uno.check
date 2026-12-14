@@ -54,6 +54,32 @@ namespace DotNetCheck
 		public static string MacOSShell
 			=> File.Exists("/bin/zsh") ? "/bin/zsh" : "/bin/bash";
 
+		/// <summary>
+		/// The script a system-shell command runs from on Linux and macOS.
+		/// </summary>
+		internal static string BuildShellScript(string executable, string args)
+			=> $"\"{executable}\" {args}";
+
+		/// <summary>
+		/// The command the verbose <c>SHELL:</c> line shows. On Linux and macOS a system-shell
+		/// command runs from a temporary script, and the line used to show only the script's path,
+		/// so it never said what ran or that it ran under sudo (#673). It now shows the script's
+		/// command. Arguments passed as a list aren't part of
+		/// <see cref="ProcessStartInfo.Arguments"/>, so they're shown from the list.
+		/// </summary>
+		internal static string DescribeCommandForLog(ShellProcessRunnerOptions options, bool isWindows)
+		{
+			if (options.ArgumentList != null)
+				return Util.FormatCommandLineForLog(options.Executable, options.ArgumentList);
+
+			if (options.UseSystemShell && !isWindows)
+				return BuildShellScript(options.Executable, options.Args);
+
+			return string.IsNullOrEmpty(options.Args)
+				? options.Executable
+				: $"{options.Executable} {options.Args}";
+		}
+
 		public static ShellProcessResult Run(string executable, string args)
 		{
 			var p = new ShellProcessRunner(new ShellProcessRunnerOptions(executable, args));
@@ -90,7 +116,7 @@ namespace DotNetCheck
 				if (!Util.IsWindows)
 				{
 					tmpFile = Path.GetTempFileName();
-					File.WriteAllText(tmpFile, $"\"{Options.Executable}\" {Options.Args}");
+					File.WriteAllText(tmpFile, BuildShellScript(Options.Executable, Options.Args));
 				}
 
 				// process.StartInfo.FileName = Util.IsWindows ? "cmd.exe" : (File.Exists("/bin/zsh") ? "/bin/zsh" : "/bin/bash");
@@ -168,7 +194,7 @@ namespace DotNetCheck
 			};
 
 			if (verbose)
-				Console.WriteLine("SHELL: " + process.StartInfo.FileName + " " + process.StartInfo.Arguments);
+				Console.WriteLine("SHELL: " + DescribeCommandForLog(Options, Util.IsWindows));
 
 			process.Start();
 
