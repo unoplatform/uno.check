@@ -325,6 +325,23 @@ public class DotNetWorkloadFeedbackTests
         Assert.Equal(expected, DotNetWorkloadManager.CanUseSudoFor(isWindows, isUserLocalInstall));
     }
 
+    [Theory]
+    // In a root the user can write to, their own list sees every workload: no root call,
+    // which could otherwise leave root-owned files in that root (issue #671).
+    [InlineData(true, true, false, false)]
+    // The user's list failed: ask root as before.
+    [InlineData(true, false, false, true)]
+    // A root the user cannot write to may hold workloads from an earlier elevated install.
+    [InlineData(true, true, true, true)]
+    [InlineData(true, false, true, true)]
+    // Windows and user-local installs never use sudo.
+    [InlineData(false, false, true, false)]
+    [InlineData(false, true, false, false)]
+    public void ShouldListWorkloadsWithSudo_OnlyWhenTheUsersListCannotBeTrusted(bool canUseSudo, bool userContextSucceeded, bool requiresElevation, bool expected)
+    {
+        Assert.Equal(expected, DotNetWorkloadManager.ShouldListWorkloadsWithSudo(canUseSudo, userContextSucceeded, requiresElevation));
+    }
+
     static string CreateSdkRootWithUserLocalMarker(string featureBand)
     {
         var sdkRoot = Path.Join(Path.GetTempPath(), "uno-check-sdk-" + Guid.NewGuid().ToString("N")[..8]);
