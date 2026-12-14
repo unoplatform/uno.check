@@ -325,6 +325,23 @@ public class DotNetWorkloadFeedbackTests
         Assert.Equal(expected, DotNetWorkloadManager.CanUseSudoFor(isWindows, isUserLocalInstall));
     }
 
+    [Theory]
+    // In a root the user can write to, their own list sees every workload: no root call,
+    // which could otherwise leave root-owned files in that root (issue #671).
+    [InlineData(true, true, false, false)]
+    // The user's list failed: ask root as before.
+    [InlineData(true, false, false, true)]
+    // A root the user cannot write to may hold workloads from an earlier elevated install.
+    [InlineData(true, true, true, true)]
+    [InlineData(true, false, true, true)]
+    // Windows and user-local installs never use sudo.
+    [InlineData(false, false, true, false)]
+    [InlineData(false, true, false, false)]
+    public void ShouldListWorkloadsWithSudo_OnlyWhenTheUsersListCannotBeTrusted(bool canUseSudo, bool userContextSucceeded, bool requiresElevation, bool expected)
+    {
+        Assert.Equal(expected, DotNetWorkloadManager.ShouldListWorkloadsWithSudo(canUseSudo, userContextSucceeded, requiresElevation));
+    }
+
     static string CreateSdkRootWithUserLocalMarker(string featureBand)
     {
         var sdkRoot = Path.Join(Path.GetTempPath(), "uno-check-sdk-" + Guid.NewGuid().ToString("N")[..8]);
@@ -547,6 +564,43 @@ public class DotNetWorkloadFeedbackTests
 
         Assert.Equal("en-US", pin["DOTNET_CLI_UI_LANGUAGE"]);
         Assert.Equal("en-US", Util.EnvironmentVariables["DOTNET_CLI_UI_LANGUAGE"]);
+    }
+
+    [Fact]
+    public void SudoArgs_SkipTheWorkloadIntegrityCheckInsideTheElevatedChild()
+    {
+        // Under sudo, HOME is root's and env_reset drops TF_BUILD, so the CLI would run its
+        // first-use workload integrity check as root. That check creates $DOTNET_ROOT/metadata
+        // owned by root, and the user's next `dotnet workload` command fails with
+        // "Inadequate permissions" (issue #671).
+        const string dotnetExe = "/home/me/.dotnet/dotnet";
+        string[] args = ["workload", "list", "--machine-readable"];
+
+        foreach (var built in new[]
+        {
+            DotNetWorkloadManager.BuildEnglishCliSudoArgsForShell(dotnetExe, args),
+            DotNetWorkloadManager.BuildEnglishCliSudoArgsForProcess(dotnetExe, args),
+        })
+        {
+            var dotnetIndex = Array.IndexOf(built, dotnetExe);
+            Assert.True(dotnetIndex > 0, "env assignments must precede the dotnet path");
+
+            var envAssignments = built[..dotnetIndex];
+            Assert.Contains("DOTNET_SKIP_WORKLOAD_INTEGRITY_CHECK=true", envAssignments);
+            Assert.Contains("DOTNET_CLI_UI_LANGUAGE=en-US", envAssignments);
+            Assert.Equal(args, built[(dotnetIndex + 1)..]);
+        }
+    }
+
+    [Fact]
+    public void WorkloadIntegrityCheckSkip_OnlyAppliesToElevatedCalls()
+    {
+        // Calls made as the current user keep the SDK's default: skipped in CI, run on a
+        // developer's first use.
+        _ = DotNetWorkloadManager.WorkloadCliEnv;
+
+        Assert.False(DotNetWorkloadManager.WorkloadCliEnv.ContainsKey("DOTNET_SKIP_WORKLOAD_INTEGRITY_CHECK"));
+        Assert.False(Util.EnvironmentVariables.ContainsKey("DOTNET_SKIP_WORKLOAD_INTEGRITY_CHECK"));
     }
 
     [Fact]

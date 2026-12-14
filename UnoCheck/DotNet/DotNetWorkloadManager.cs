@@ -167,6 +167,23 @@ namespace DotNetCheck.DotNet
 			["DOTNET_CLI_UI_LANGUAGE"] = "en-US",
 		};
 
+		/// <summary>
+		/// <see cref="WorkloadCliEnv"/> plus what only an elevated call needs, set inside the
+		/// elevated child by the sudo argument builders.
+		///
+		/// <c>DOTNET_SKIP_WORKLOAD_INTEGRITY_CHECK</c>: under sudo, <c>HOME</c> is root's and
+		/// <c>env_reset</c> drops CI markers such as <c>TF_BUILD</c>, so the CLI takes the call for
+		/// root's first use outside CI and runs its workload integrity check before the command.
+		/// That check creates <c>$DOTNET_ROOT/metadata</c> as root when it is missing and
+		/// re-installs the installed workloads as root. In a root the current user owns, the
+		/// user's next <c>dotnet workload</c> command then fails with "Inadequate permissions"
+		/// (issue #671). uno-check checks and repairs workloads itself, so nothing is lost.
+		/// </summary>
+		internal static readonly IReadOnlyDictionary<string, string> ElevatedWorkloadCliEnv = new Dictionary<string, string>(WorkloadCliEnv)
+		{
+			["DOTNET_SKIP_WORKLOAD_INTEGRITY_CHECK"] = "true",
+		};
+
 		static DotNetWorkloadManager()
 		{
 			foreach (var kv in WorkloadCliEnv)
@@ -175,17 +192,17 @@ namespace DotNetCheck.DotNet
 
 		/// <summary>
 		/// Builds an args list for invoking <paramref name="dotnetExe"/> through <c>env</c>, with
-		/// <see cref="WorkloadCliEnv"/> re-set inside the elevated child. Required for sudo paths
+		/// <see cref="ElevatedWorkloadCliEnv"/> set inside the elevated child. Required for sudo paths
 		/// because sudo's default <c>env_reset</c> strips any var we set on the parent process.
 		///
 		/// Two variants exist because the interactive sudo consumer still accepts a rendered
 		/// argument string. Shell and graphical consumers accept a typed argument list and
 		/// apply their own escaping.
 		/// </summary>
-		static string[] BuildEnglishCliSudoArgsForShell(string dotnetExe, string[] args)
+		internal static string[] BuildEnglishCliSudoArgsForShell(string dotnetExe, string[] args)
 		{
-			var result = new List<string>(args.Length + WorkloadCliEnv.Count + 1);
-			foreach (var kv in WorkloadCliEnv)
+			var result = new List<string>(args.Length + ElevatedWorkloadCliEnv.Count + 1);
+			foreach (var kv in ElevatedWorkloadCliEnv)
 				result.Add($"{kv.Key}={kv.Value}");
 			result.Add(dotnetExe);
 			result.AddRange(args);
@@ -202,10 +219,10 @@ namespace DotNetCheck.DotNet
 		/// the argv parser will round-trip back to the original path (and still wraps space-bearing
 		/// paths in <c>"…"</c>).
 		/// </summary>
-		static string[] BuildEnglishCliSudoArgsForProcess(string dotnetExe, string[] args)
+		internal static string[] BuildEnglishCliSudoArgsForProcess(string dotnetExe, string[] args)
 		{
-			var result = new List<string>(args.Length + WorkloadCliEnv.Count + 1);
-			foreach (var kv in WorkloadCliEnv)
+			var result = new List<string>(args.Length + ElevatedWorkloadCliEnv.Count + 1);
+			foreach (var kv in ElevatedWorkloadCliEnv)
 				result.Add($"{kv.Key}={kv.Value}");
 			result.Add(Util.QuoteForProcessArgs(dotnetExe));
 			result.AddRange(args.Select(Util.QuoteForProcessArgs));
@@ -394,15 +411,14 @@ namespace DotNetCheck.DotNet
 			// elevated install, and the user-context call may also fail outright with "Inadequate
 			// permissions" when the SDK is root-owned. Probe with `sudo -n` (no prompt, fails fast
 			// without cached credentials) and union the results so mixed/elevated installs aren't
-			// reported as missing. A user-local SDK skips the probe: under sudo it lists root's
-			// workloads, which the current user cannot use.
+			// reported as missing. See ShouldListWorkloadsWithSudo for when the probe runs.
 			string[] sudoInstalled = null;
-			var sudoContextAttempted = CanUseSudo;
+			var sudoContextAttempted = ShouldListWorkloadsWithSudo(CanUseSudo, userContextSucceeded, RequiresElevation);
 			var sudoContextSucceeded = false;
 			if (sudoContextAttempted)
 			{
-				// Invoke through `env` so DOTNET_CLI_UI_LANGUAGE survives sudo's default env_reset
-				// — see WorkloadCliEnv for the full rationale.
+				// Invoke through `env` so ElevatedWorkloadCliEnv survives sudo's default env_reset
+				// — see WorkloadCliEnv and ElevatedWorkloadCliEnv for the full rationale.
 				var sudoResult = await Util.WrapShellCommandWithSudoNoPrompt("env", DotNetCliWorkingDir, Util.Verbose, BuildEnglishCliSudoArgsForShell(dotnetExe, args.ToArray()));
 				if (sudoResult.ExitCode == 0)
 				{
@@ -445,6 +461,17 @@ namespace DotNetCheck.DotNet
 					ex);
 			}
 		}
+
+		/// <summary>
+		/// Whether <see cref="GetInstalledWorkloads"/> also lists workloads as root. Never where
+		/// sudo can't reach the user's workloads (<see cref="CanUseSudoFor"/>). Otherwise only
+		/// when the current user's own list failed, or when the SDK root is one the user cannot
+		/// write to. In a root the user can write to, their list already sees every workload in
+		/// it, so running the CLI as root there gains nothing and risks leaving root-owned files
+		/// behind (issue #671).
+		/// </summary>
+		internal static bool ShouldListWorkloadsWithSudo(bool canUseSudo, bool userContextSucceeded, bool requiresElevation)
+			=> canUseSudo && (!userContextSucceeded || requiresElevation);
 
 		/// <summary>
 		/// Merges the user-context and sudo-context workload lists into a single deduplicated set.
@@ -646,8 +673,8 @@ namespace DotNetCheck.DotNet
 			}
 
 			// Always try non-interactive sudo first (works with cached credentials or NOPASSWD).
-			// Invoke through `env` so DOTNET_CLI_UI_LANGUAGE survives sudo's default env_reset —
-			// see WorkloadCliEnv for the full rationale. The two sudo helpers tokenize args
+			// Invoke through `env` so ElevatedWorkloadCliEnv survives sudo's default env_reset —
+			// see WorkloadCliEnv and ElevatedWorkloadCliEnv for the full rationale. The two sudo helpers tokenize args
 			// differently (sh -c '…' vs Windows-style argv), so the dotnet path has to be quoted
 			// for the right consumer — see the two builders for why a single shared array breaks
 			// when the path contains $/backtick/quote/backslash.

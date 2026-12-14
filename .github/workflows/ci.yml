@@ -451,6 +451,16 @@ jobs:
           & uno-check --ci --fix --non-interactive --verbose --skip xcode --skip vswin --skip vsmac --skip wsl --skip edgewebview2  ${{ matrix.previous_tool_params }}
           & dotnet tool uninstall --global uno.check
 
+      # Files that only root can change, in a .NET root the user can write to, make the user's later
+      # `dotnet workload` commands fail with "Inadequate permissions" (#671). The runner image and the
+      # previous tool of the Upgrade jobs may already have left some, so record them first: the check
+      # after the tool only fails on files this build gave to another user.
+      - name: Record the .NET root's files the user doesn't own
+        run: |
+          : "${DOTNET_ROOT:?setup-dotnet sets DOTNET_ROOT}"
+          { find "${DOTNET_ROOT}" ! -user "$(id -u)" -print 2>/dev/null || true; } | LC_ALL=C sort > "${RUNNER_TEMP}/dotnet-root-foreign-before.txt"
+          echo "$(wc -l < "${RUNNER_TEMP}/dotnet-root-foreign-before.txt") entries in ${DOTNET_ROOT} aren't owned by $(id -un) before uno-check runs."
+
       - name: Install and Run Tool
         shell: pwsh
         run: |
@@ -458,6 +468,22 @@ jobs:
           $ProgressPreference = 'SilentlyContinue'
           & dotnet tool install --global --version ${{ steps.nbgv.outputs.SemVer2 }} --add-source NuGet/ uno.check
           & uno-check --ci --fix --verbose --non-interactive --verbose --manifest ${{ matrix.manifest }} --skip xcode --skip vswin --skip vsmac --skip wsl --skip edgewebview2 ${{ matrix.tool_params }}
+
+      - name: Check that uno-check gave no files in the .NET root to root
+        run: |
+          if [ ! -w "${DOTNET_ROOT}" ]; then
+            echo "$(id -un) can't write to ${DOTNET_ROOT}, so uno-check has to use sudo there. Nothing to check."
+            exit 0
+          fi
+          { find "${DOTNET_ROOT}" ! -user "$(id -u)" -print 2>/dev/null || true; } | LC_ALL=C sort > "${RUNNER_TEMP}/dotnet-root-foreign-after.txt"
+          LC_ALL=C comm -13 "${RUNNER_TEMP}/dotnet-root-foreign-before.txt" "${RUNNER_TEMP}/dotnet-root-foreign-after.txt" > "${RUNNER_TEMP}/dotnet-root-foreign-new.txt"
+          count="$(wc -l < "${RUNNER_TEMP}/dotnet-root-foreign-new.txt")"
+          if [ "${count}" -ne 0 ]; then
+            echo "::error::uno-check left ${count} entries in ${DOTNET_ROOT} that $(id -un) doesn't own, so the user's next 'dotnet workload' command can fail with 'Inadequate permissions' (#671). The first 50:"
+            head -n 50 "${RUNNER_TEMP}/dotnet-root-foreign-new.txt"
+            exit 1
+          fi
+          echo "uno-check left no entries in ${DOTNET_ROOT} that $(id -un) doesn't own."
 
   sign:
     name: Sign Package
