@@ -1,4 +1,5 @@
 using System;
+using System.IO;
 using System.Linq;
 using DotNetCheck.Solutions;
 using Xunit;
@@ -52,6 +53,43 @@ namespace UnoCheck.Tests
 			// A root-owned SDK on macOS/Linux has to go through sudo or the authorization
 			// dialog; Windows elevates the whole fix child instead.
 			Assert.Equal(expected, DotNetWorkloadUpdateSolution.ShouldRunElevated(isWindows, requiresElevation));
+		}
+
+		[Theory]
+		[InlineData(false, false, true)]
+		[InlineData(false, true, false)]
+		[InlineData(true, false, false)]
+		[InlineData(true, true, false)]
+		public void RequiresElevation_Not_For_A_User_Local_Root(bool hasUserLocalMarker, bool isRootWritable, bool expected)
+		{
+			// #609: a user-local SDK (Ubuntu's apt one) updates the user's workloads. Under sudo the
+			// update would go to root's home instead, so it must run as the current user.
+			Assert.Equal(expected, DotNetWorkloadUpdateSolution.RequiresElevationFor(hasUserLocalMarker, isRootWritable));
+		}
+
+		[Fact]
+		public void HasUserLocalWorkloadMarker_Finds_The_Marker_Of_Any_Band()
+		{
+			var root = Path.Combine(Path.GetTempPath(), $"uno-check-root-{Guid.NewGuid():N}");
+			try
+			{
+				Directory.CreateDirectory(Path.Combine(root, "metadata", "workloads", "10.0.100"));
+				Assert.False(DotNetWorkloadUpdateSolution.HasUserLocalWorkloadMarker(root));
+
+				Directory.CreateDirectory(Path.Combine(root, "metadata", "workloads", "10.0.300"));
+				File.WriteAllText(Path.Combine(root, "metadata", "workloads", "10.0.300", "userlocal"), "");
+				Assert.True(DotNetWorkloadUpdateSolution.HasUserLocalWorkloadMarker(root));
+			}
+			finally
+			{
+				Directory.Delete(root, recursive: true);
+			}
+		}
+
+		[Fact]
+		public void HasUserLocalWorkloadMarker_Is_False_Without_Metadata()
+		{
+			Assert.False(DotNetWorkloadUpdateSolution.HasUserLocalWorkloadMarker(Path.Combine(Path.GetTempPath(), $"missing-{Guid.NewGuid():N}")));
 		}
 	}
 }
