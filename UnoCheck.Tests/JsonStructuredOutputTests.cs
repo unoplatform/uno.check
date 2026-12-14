@@ -671,7 +671,7 @@ public class CheckCommandEndToEndTests
 
             var command = new CheckCommand();
             var context = new CommandContext([], new FakeRemainingArguments(), "check", null);
-            var exit = await command.ExecuteAsync(context, settings);
+            var exit = await command.ExecuteAsync(context, settings, CancellationToken.None);
 
             var lines = stdout.ToString()
                 .Split('\n', StringSplitOptions.RemoveEmptyEntries)

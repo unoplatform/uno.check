@@ -12,6 +12,7 @@ using System.Runtime.CompilerServices;
 using System.Runtime.InteropServices;
 using System.Security;
 using System.Security.Cryptography;
+using System.Threading;
 using System.Threading.Tasks;
 using NuGet.Frameworks;
 
@@ -21,7 +22,7 @@ namespace DotNetCheck.Cli
 {
 	public class CheckCommand : AsyncCommand<CheckSettings>
 	{
-		public override async Task<int> ExecuteAsync(CommandContext context, CheckSettings settings)
+		public override async Task<int> ExecuteAsync(CommandContext context, CheckSettings settings, CancellationToken cancellationToken)
 		{
 			var sw = Stopwatch.StartNew();
 
@@ -100,7 +101,7 @@ namespace DotNetCheck.Cli
 				}
 			}
 
-			using var cts = new System.Threading.CancellationTokenSource();
+			using var cts = System.Threading.CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
 			ConsoleCancelEventHandler cancelHandler = (sender, args) =>
 			{
 				if (!cts.IsCancellationRequested)

@@ -9,13 +9,14 @@ using System.Collections.Generic;
 using System.IO;
 using System.Linq;
 using System.Text;
+using System.Threading;
 using System.Threading.Tasks;
 
 namespace DotNetCheck
 {
 	public class ConfigCommand : AsyncCommand<ConfigSettings>
 	{
-		public override async Task<int> ExecuteAsync(CommandContext context, ConfigSettings settings)
+		public override async Task<int> ExecuteAsync(CommandContext context, ConfigSettings settings, CancellationToken cancellationToken)
 		{
 			AnsiConsole.Markup($"[bold blue]{Icon.Thinking} Synchronizing configuration...[/]");
 
