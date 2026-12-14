@@ -4,13 +4,14 @@ using Spectre.Console.Cli;
 using System;
 using System.Collections.Generic;
 using System.Text;
+using System.Threading;
 using System.Threading.Tasks;
 
 namespace DotNetCheck
 {
 	public class ListCheckupCommand : AsyncCommand<ListCheckupSettings>
 	{
-		public override async Task<int> ExecuteAsync(CommandContext context, ListCheckupSettings settings)
+		public override async Task<int> ExecuteAsync(CommandContext context, ListCheckupSettings settings, CancellationToken cancellationToken)
 		{
 			System.IO.TextWriter jsonOut = null;
 
