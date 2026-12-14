@@ -10,7 +10,7 @@ namespace UnoCheck.Tests;
 /// </summary>
 public class ElevatedCommandLoggingTests : IDisposable
 {
-    readonly string _directory = Path.Combine(Path.GetTempPath(), "uno-check-tests", Guid.NewGuid().ToString("N"));
+    readonly string _directory = Path.Join(Path.GetTempPath(), "uno-check-tests", Guid.NewGuid().ToString("N"));
     readonly bool _verbose = Util.Verbose;
     readonly string? _logFile = Util.LogFile;
 
@@ -59,7 +59,7 @@ public class ElevatedCommandLoggingTests : IDisposable
     public void LogElevatedCommand_WritesTheLineInVerboseMode()
     {
         // Arrange
-        var logFile = Path.Combine(_directory, "uno-check.log");
+        var logFile = Path.Join(_directory, "uno-check.log");
         Util.Verbose = true;
         Util.LogFile = logFile;
 
@@ -74,7 +74,7 @@ public class ElevatedCommandLoggingTests : IDisposable
     public void LogElevatedCommand_WritesNothingOutsideVerboseMode()
     {
         // Arrange
-        var logFile = Path.Combine(_directory, "uno-check.log");
+        var logFile = Path.Join(_directory, "uno-check.log");
         Util.Verbose = false;
         Util.LogFile = logFile;
 
