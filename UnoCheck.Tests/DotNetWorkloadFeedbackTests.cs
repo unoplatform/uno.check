@@ -550,6 +550,43 @@ public class DotNetWorkloadFeedbackTests
     }
 
     [Fact]
+    public void SudoArgs_SkipTheWorkloadIntegrityCheckInsideTheElevatedChild()
+    {
+        // Under sudo, HOME is root's and env_reset drops TF_BUILD, so the CLI would run its
+        // first-use workload integrity check as root. That check creates $DOTNET_ROOT/metadata
+        // owned by root, and the user's next `dotnet workload` command fails with
+        // "Inadequate permissions" (issue #671).
+        const string dotnetExe = "/home/me/.dotnet/dotnet";
+        string[] args = ["workload", "list", "--machine-readable"];
+
+        foreach (var built in new[]
+        {
+            DotNetWorkloadManager.BuildEnglishCliSudoArgsForShell(dotnetExe, args),
+            DotNetWorkloadManager.BuildEnglishCliSudoArgsForProcess(dotnetExe, args),
+        })
+        {
+            var dotnetIndex = Array.IndexOf(built, dotnetExe);
+            Assert.True(dotnetIndex > 0, "env assignments must precede the dotnet path");
+
+            var envAssignments = built[..dotnetIndex];
+            Assert.Contains("DOTNET_SKIP_WORKLOAD_INTEGRITY_CHECK=true", envAssignments);
+            Assert.Contains("DOTNET_CLI_UI_LANGUAGE=en-US", envAssignments);
+            Assert.Equal(args, built[(dotnetIndex + 1)..]);
+        }
+    }
+
+    [Fact]
+    public void WorkloadIntegrityCheckSkip_OnlyAppliesToElevatedCalls()
+    {
+        // Calls made as the current user keep the SDK's default: skipped in CI, run on a
+        // developer's first use.
+        _ = DotNetWorkloadManager.WorkloadCliEnv;
+
+        Assert.False(DotNetWorkloadManager.WorkloadCliEnv.ContainsKey("DOTNET_SKIP_WORKLOAD_INTEGRITY_CHECK"));
+        Assert.False(Util.EnvironmentVariables.ContainsKey("DOTNET_SKIP_WORKLOAD_INTEGRITY_CHECK"));
+    }
+
+    [Fact]
     public async Task EnsureSudoCredentialsCachedAsync_NonInteractive_DoesNotBlockOnConsole()
     {
         var previous = DotNetCheck.Util.NonInteractive;
