@@ -1,4 +1,5 @@
 ﻿using DotNetCheck.Models;
+using DotNetCheck.DotNet;
 using Newtonsoft.Json;
 using NuGet.Configuration;
 using NuGet.Versioning;
@@ -15,6 +16,29 @@ namespace DotNetCheck
 {
 	public class ConfigCommand : AsyncCommand<ConfigSettings>
 	{
+		/// <summary>
+		/// A warning when the <c>global.json</c> that applies to <paramref name="directory"/> selects no installed
+		/// .NET SDK, as when it pins one that isn't installed with no <c>rollForward</c> (#592): every <c>dotnet</c>
+		/// command there then fails. Null when the host resolves an SDK, or when no <c>dotnet</c> is found.
+		/// </summary>
+		internal static async Task<string> GetUnresolvedGlobalJsonWarning(string directory)
+		{
+			var dotnet = new DotNetSdk(new SharedState());
+
+			if (!dotnet.Exists)
+				return null;
+
+			var resolution = await dotnet.ResolveGlobalJsonSdk(directory);
+
+			if (resolution is null || resolution.Version is not null)
+				return null;
+
+			var pinned = JsonConvert.DeserializeObject<DotNetGlobalJson>(File.ReadAllText(resolution.Path))?.Sdk?.Version;
+
+			return $"{resolution.Path} selects no installed .NET SDK{(string.IsNullOrEmpty(pinned) ? "" : $" (version {pinned})")}, so dotnet commands in this folder fail: {resolution.Failure} "
+				+ $"Install that SDK with '{ToolInfo.ToolCommand} --fix', or let it roll forward with '{ToolInfo.ToolCommand} config --dotnet-rollForward latestFeature'.";
+		}
+
 		public override async Task<int> ExecuteAsync(CommandContext context, ConfigSettings settings)
 		{
 			AnsiConsole.Markup($"[bold blue]{Icon.Thinking} Synchronizing configuration...[/]");
@@ -88,6 +112,9 @@ namespace DotNetCheck
 				}
 
 				File.WriteAllText(globalJsonFile, JsonConvert.SerializeObject(globaljson, Formatting.Indented));
+
+				if (await GetUnresolvedGlobalJsonWarning(Directory.GetCurrentDirectory()) is string warning)
+					AnsiConsole.MarkupLine($"[bold darkorange3_1]{Icon.Warning} {Markup.Escape(warning)}[/]");
 			}
 
 			if ((manifestNuGetSources?.Any() ?? false) && settings.NuGetSources)
