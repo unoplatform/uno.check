@@ -15,10 +15,11 @@ public class SpectreExceptionRenderingTests
     {
         // Arrange: HttpClient reports a timeout as a thrown TaskCanceledException that wraps a
         // TimeoutException nobody threw, so the inner exception has no stack trace.
-        var exception = Capture(() => throw new TaskCanceledException(
+        Action timeOut = () => throw new TaskCanceledException(
             "The request was canceled due to the configured HttpClient.Timeout of 100 seconds elapsing.",
-            new TimeoutException("The operation was canceled.")));
-        var output = new StringWriter();
+            new TimeoutException("The operation was canceled."));
+        var exception = Assert.IsType<TaskCanceledException>(Record.Exception(timeOut));
+        using var output = new StringWriter();
         var console = AnsiConsole.Create(new AnsiConsoleSettings { Out = new AnsiConsoleOutput(output) });
         console.Profile.Width = 500;
 
@@ -29,19 +30,5 @@ public class SpectreExceptionRenderingTests
         Assert.Null(error);
         Assert.Contains("HttpClient.Timeout", output.ToString());
         Assert.Contains("TimeoutException", output.ToString());
-    }
-
-    static Exception Capture(Action action)
-    {
-        try
-        {
-            action();
-        }
-        catch (Exception ex)
-        {
-            return ex;
-        }
-
-        throw new InvalidOperationException("The action didn't throw.");
     }
 }
