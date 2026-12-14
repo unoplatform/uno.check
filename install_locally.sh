@@ -5,7 +5,7 @@
 # (or reinstall) the Uno.Check global tool from that feed.
 #
 # Usage:
-#   ./pack-and-install.sh [Solution] [LocalFeed]
+#   ./install_locally.sh [Solution] [LocalFeed]
 #
 #   Solution:  Optional path to a .sln file or project folder.
 #              If omitted, dotnet pack runs on the current directory.
