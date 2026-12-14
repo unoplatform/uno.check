@@ -1,5 +1,6 @@
 ﻿using System;
 using System.Collections.Generic;
+using System.IO;
 using System.Linq;
 using System.Threading;
 using System.Threading.Tasks;
@@ -27,10 +28,30 @@ namespace DotNetCheck.Solutions
 		/// <summary>
 		/// Workload manifests are written under the .NET root that owns this muxer, so the
 		/// answer follows that root's writability: a machine-wide SDK needs elevation, a
-		/// user-local one does not.
+		/// user-local one does not. A root that installs workloads per user (a
+		/// <c>metadata/workloads/&lt;band&gt;/userlocal</c> marker, as in Ubuntu's apt SDK) never
+		/// does: under sudo the update would go to root's home instead of the user's (#609).
 		/// </summary>
 		public override bool RequiresElevation
-			=> !Util.IsDirectoryWritable(System.IO.Path.GetDirectoryName(_dotnetExePath) ?? _dotnetExePath);
+		{
+			get
+			{
+				var dotnetRoot = Path.GetDirectoryName(_dotnetExePath) ?? _dotnetExePath;
+				return RequiresElevationFor(HasUserLocalWorkloadMarker(dotnetRoot), Util.IsDirectoryWritable(dotnetRoot));
+			}
+		}
+
+		internal static bool RequiresElevationFor(bool hasUserLocalMarker, bool isRootWritable)
+			=> !hasUserLocalMarker && !isRootWritable;
+
+		// shortcut: any band's marker counts, because the CLI can roll forward to another band than the
+		// requested SDK's; checking only the band in use needs the newest SDK band of the root (#609).
+		internal static bool HasUserLocalWorkloadMarker(string dotnetRoot)
+		{
+			var workloads = Path.Join(dotnetRoot, "metadata", "workloads");
+			return Directory.Exists(workloads)
+				&& Directory.EnumerateDirectories(workloads).Any(band => File.Exists(Path.Join(band, "userlocal")));
+		}
 
 		/// <summary>
 		/// macOS/Linux elevate the command itself (sudo or the authorization dialog); Windows
