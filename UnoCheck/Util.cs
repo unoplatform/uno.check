@@ -194,46 +194,6 @@ namespace DotNetCheck
 			return true;
 		}
 
-		public static bool Delete(string path, bool isFile)
-		{
-			if (!Util.IsWindows)
-			{
-				// Delete the destination as su
-				//		sudo rm -rf destination
-				var args = $"-c 'sudo rm -rf \"{path}\"'";
-
-				if (Verbose)
-					Console.WriteLine($"{ShellProcessRunner.MacOSShell} {args}");
-
-				var p = new ShellProcessRunner(new ShellProcessRunnerOptions(ShellProcessRunner.MacOSShell, args)
-				{
-					RedirectOutput = Verbose
-				});
-
-				p.WaitForExit();
-
-				return true;
-			}
-			else
-			{
-				try
-				{
-					if (isFile)
-						File.Delete(path);
-					else
-						Directory.Delete(path, true);
-
-					return true;
-				}
-				catch (Exception ex)
-				{
-					Util.Exception(ex);
-				}
-			}
-
-			return false;
-		}
-
 		/// <summary>
 		/// Turns a failed command into a thrown fix failure. A solution that discards an exit
 		/// code leaves the fix runner with nothing to observe, so the run reports the fix as
