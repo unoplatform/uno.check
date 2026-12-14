@@ -33,6 +33,8 @@ namespace DotNetCheck
 
 			cancellationToken.ThrowIfCancellationRequested();
 
+			Util.LogElevatedCommand(Util.ElevationMethod.Pkexec, executable, arguments);
+
 			var runner = new ShellProcessRunner(new ShellProcessRunnerOptions(pkexec, string.Empty, cancellationToken)
 			{
 				ArgumentList = BuildArguments(executable, arguments),

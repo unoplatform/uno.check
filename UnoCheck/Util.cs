@@ -43,6 +43,66 @@ namespace DotNetCheck
 			}
 		}
 
+		/// <summary>
+		/// How a command runs as root, for the verbose line that says so.
+		/// </summary>
+		internal enum ElevationMethod
+		{
+			Sudo,
+			MacOsAdministratorDialog,
+			Pkexec,
+		}
+
+		/// <summary>
+		/// Logs, in verbose mode, a command that is about to run as root. With passwordless sudo
+		/// nothing else in the output showed it: on Linux and macOS the <c>SHELL:</c> line named a
+		/// temporary script rather than the command in it, and sudo itself prints nothing (#673).
+		/// </summary>
+		internal static void LogElevatedCommand(ElevationMethod method, string executable, IEnumerable<string> arguments)
+			=> Log(BuildElevatedCommandLogLine(method, executable, arguments));
+
+		internal static string BuildElevatedCommandLogLine(ElevationMethod method, string executable, IEnumerable<string> arguments)
+		{
+			var how = method switch
+			{
+				ElevationMethod.MacOsAdministratorDialog => "through the macOS administrator dialog",
+				ElevationMethod.Pkexec => "through pkexec",
+				_ => "with sudo",
+			};
+
+			return $"Running as root {how}: {FormatCommandLineForLog(executable, arguments)}";
+		}
+
+		/// <summary>
+		/// Joins a command and its arguments for a log line. Only the parts a shell would split or
+		/// expand are quoted, so a plain command reads as typed and one with spaces stays unambiguous.
+		/// </summary>
+		internal static string FormatCommandLineForLog(string executable, IEnumerable<string> arguments)
+		{
+			var parts = new List<string> { QuoteForLogIfNeeded(executable) };
+			if (arguments != null)
+			{
+				foreach (var argument in arguments)
+					parts.Add(QuoteForLogIfNeeded(argument));
+			}
+
+			return string.Join(" ", parts);
+		}
+
+		static string QuoteForLogIfNeeded(string value)
+		{
+			if (string.IsNullOrEmpty(value))
+				return MacOsAdministratorCommandRunner.PosixShellQuote(value);
+
+			foreach (var c in value)
+			{
+				if (!char.IsLetterOrDigit(c) && "-_./=:,+@%".IndexOf(c) < 0)
+					return MacOsAdministratorCommandRunner.PosixShellQuote(value);
+			}
+
+			return value;
+		}
+
 		public static void Exception(Exception ex)
 		{
 			if (Verbose)
@@ -360,6 +420,8 @@ namespace DotNetCheck
 
 			if (!Util.IsWindows)
 			{
+				LogElevatedCommand(ElevationMethod.Sudo, cmd, args);
+
 				actualCmd = ShellProcessRunner.MacOSShell;
 				var sudoPrefix = noPrompt ? "sudo -n" : "sudo";
 				// Wrap `cmd` in shell double quotes so a DOTNET_ROOT or SDK path that contains
@@ -433,6 +495,8 @@ namespace DotNetCheck
 						},
 						-1));
 				}
+
+				LogElevatedCommand(ElevationMethod.Sudo, cmd, args);
 
 				// sudo -S: read password from stdin (pipe) instead of /dev/tty.
 				// This avoids the macOS PTY relay (exec_pty) that hangs when the child
@@ -793,8 +857,7 @@ namespace DotNetCheck
 				var innerCommand = BuildElevatedShellCommand(copyCommand);
 				var args = $"-c '{innerCommand.Replace("'", "'\\''")}'";
 
-				if (Verbose)
-					Console.WriteLine($"{ShellProcessRunner.MacOSShell} {args}");
+				LogElevatedCommand(ElevationMethod.Sudo, ShellProcessRunner.MacOSShell, new[] { "-c", copyCommand });
 
 				var p = new ShellProcessRunner(new ShellProcessRunnerOptions(ShellProcessRunner.MacOSShell, args)
 				{
