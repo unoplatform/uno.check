@@ -15,12 +15,12 @@
 .EXAMPLE
     Packs the solution from the current directory and places all nupkg files in ./LocalFeed
 	Removes any installed Uno.Check versions and installs locally-built version instead.
-    ./pack-and-install.ps1
+    ./install_locally.ps1
 
 .EXAMPLE
     # Packs path/to/MySolution.sln into ./MyFeed folder. 
 	Removes any installed Uno.Check versions and installs locally-built version instead.
-    ./pack-and-install.ps1 path/to/MySolution.sln MyFeed
+    ./install_locally.ps1 path/to/MySolution.sln MyFeed
 #>
 
 [CmdletBinding()]

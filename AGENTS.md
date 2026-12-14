@@ -36,19 +36,19 @@ This document defines strict guardrails for any AI-assisted or automated agent c
 
 ## 4. Build & Validation
 
-Solution: `Uno.Check.sln`
+Solution: `UnoCheck.sln`
 
 ### Local Build (PowerShell)
 
 ```pwsh
 # Restore dependencies
-dotnet restore Uno.Check.sln
+dotnet restore UnoCheck.sln
 
 # Debug build (warnings allowed temporarily)
-dotnet build Uno.Check.sln -c Debug
+dotnet build UnoCheck.sln -c Debug
 
 # Release build MUST be 100% clean
-dotnet build Uno.Check.sln -c Release "/clp:WarningsOnly;Summary"
+dotnet build UnoCheck.sln -c Release "/clp:WarningsOnly;Summary"
 ```
 
 ✅ Zero warnings in Release is mandatory.
@@ -108,10 +108,10 @@ In order to update the workloads manifest to the latest version, you need to:
 
 ```pwsh
 # Full suite
-dotnet test Uno.Check.sln --no-build -c Debug
+dotnet test UnoCheck.sln --no-build -c Debug
 
 # Optional coverage (if configured)
-dotnet test Uno.Check.slnx -c Debug /p:CollectCoverage=true /p:CoverletOutputFormat=lcov
+dotnet test UnoCheck.sln -c Debug /p:CollectCoverage=true /p:CoverletOutputFormat=lcov
 ```
 
 ✅ Maintain or improve passing test count

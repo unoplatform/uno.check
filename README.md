@@ -49,11 +49,16 @@ If you need to pass custom arguments update [launchSettings.json](https://github
 
 ### Build & install a local version
 
-We include a helper script to pack and install your locally built `uno.check` as a global tool, so you can test changes immediately on your machine:
+We include helper scripts to pack and install your locally built `uno.check` as a global tool, so you can test changes immediately on your machine:
 
 ```powershell
-# From the repo root:
-./pack-and-install.ps1
+# From the repo root, on Windows:
+./install_locally.ps1
+```
+
+```bash
+# From the repo root, on Linux or macOS:
+./install_locally.sh
 ```
 
 
