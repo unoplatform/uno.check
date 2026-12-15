@@ -24,6 +24,7 @@ namespace DotNetCheck.Models
 		const string SecurityExceptionName = "System.Security.SecurityException";
 		const string PowerShellRecordEnd = "+ FullyQualifiedErrorId";
 		const string PowerShellClixml = "#< CLIXML";
+		const string PowerShellClixmlObjects = "<Objs ";
 		const string DeniedPathStart = "Access to the path";
 		const string DeniedPathEnd = "denied";
 		const string DeniedRegistry = "Requested registry access is not allowed";
@@ -71,35 +72,61 @@ namespace DotNetCheck.Models
 		internal static bool IsAccessDeniedCode(int nativeErrorCode, bool windows)
 			=> nativeErrorCode == (windows ? WindowsAccessDenied : UnixAccessDenied);
 
-		/// <summary>The line of a child process's error output that reports a refused access.</summary>
+		/// <summary>The line of a child process's error output that reports the refused access that ended it.</summary>
 		/// <param name="errorLines">The process's error lines.</param>
-		/// <returns>That line, or null when none does.</returns>
+		/// <returns>That line, or null when the error that ended the process is something else.</returns>
 		internal static string FindInOutput(IEnumerable<string> errorLines)
 		{
 			var lines = (errorLines ?? Enumerable.Empty<string>()).Where(line => line is not null).ToList();
-			var refusal = lines.FindIndex(NamesRefusal);
+			var (start, count) = LastError(lines);
+			var refusal = count == 0 ? -1 : lines.FindIndex(start, count, NamesRefusal);
 			if (refusal < 0)
 				return null;
 
 			// PowerShell prints its message, which can be translated, on the first line of the error record, and the
 			// exception type only on the record's "+ CategoryInfo" and "+ FullyQualifiedErrorId" lines.
 			return IsPowerShellErrorDetail(lines[refusal])
-				? PowerShellRecordMessage(lines, refusal)
+				? lines[start]
 				: lines[refusal];
 		}
 
-		static string PowerShellRecordMessage(List<string> lines, int detailLine)
+		// The error that ended the process, as (first line, line count): PowerShell's last error record, or the last
+		// unindented line with the stack trace and inner exceptions indented after it (frames are localized, "at" or
+		// "em"). A warning printed before it is not part of it.
+		static (int Start, int Count) LastError(List<string> lines)
 		{
-			var start = detailLine;
-			while (start > 0 && !string.IsNullOrWhiteSpace(lines[start - 1]) && !EndsPowerShellRecord(lines[start - 1]))
-				start--;
+			var end = lines.FindLastIndex(line => !string.IsNullOrWhiteSpace(line) && !IsClixml(line));
+			if (end < 0)
+				return (0, 0);
 
-			return lines.Skip(start).FirstOrDefault(line => !string.IsNullOrWhiteSpace(line) && !EndsPowerShellRecord(line));
+			var start = end;
+			if (IsPowerShellErrorDetail(lines[end]))
+			{
+				while (start > 0 && !string.IsNullOrWhiteSpace(lines[start - 1]) && !EndsPowerShellRecord(lines[start - 1]))
+					start--;
+			}
+			else
+			{
+				while (start > 0 && IsIndented(lines[start]) && !string.IsNullOrWhiteSpace(lines[start - 1]))
+					start--;
+
+				// No unindented line heads it, so nothing ties the earlier lines to the error: only the last one counts.
+				if (IsIndented(lines[start]))
+					start = end;
+			}
+
+			return (start, end - start + 1);
 		}
 
+		// PowerShell's serialized progress records, which can follow the error on the same stream.
+		static bool IsClixml(string line)
+			=> line.StartsWith(PowerShellClixml, StringComparison.Ordinal) || line.StartsWith(PowerShellClixmlObjects, StringComparison.Ordinal);
+
+		static bool IsIndented(string line)
+			=> line.Length > 0 && char.IsWhiteSpace(line[0]);
+
 		static bool EndsPowerShellRecord(string line)
-			=> line.TrimStart().StartsWith(PowerShellRecordEnd, StringComparison.Ordinal)
-				|| line.StartsWith(PowerShellClixml, StringComparison.Ordinal);
+			=> line.TrimStart().StartsWith(PowerShellRecordEnd, StringComparison.Ordinal) || IsClixml(line);
 
 		static bool NamesRefusal(string line)
 			=> line.Contains(ExceptionName, StringComparison.Ordinal)
