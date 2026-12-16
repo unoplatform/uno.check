@@ -122,9 +122,7 @@ namespace DotNetCheck.Solutions
 				_ => throw new NotSupportedException($"Unsupported platform {Util.Platform}")
 			};
 
-			var args = Util.IsWindows
-				? new[] { Util.QuoteForProcessArgs(scriptPath), "-InstallDir", Util.QuoteForProcessArgs(sdkRoot), "-Version", Version }
-				: new[] { scriptPath, "--install-dir", sdkRoot, "--version", Version };
+			var args = ScriptArguments(Util.IsWindows, scriptPath, sdkRoot, Version);
 
 			Util.Log($"Executing dotnet-install script...");
 			Util.Log($"\t{exe} {string.Join(" ", args)}");
@@ -137,6 +135,18 @@ namespace DotNetCheck.Solutions
 			if (!result.Success)
 				throw new InvalidOperationException(result.GetOutput());
 		}
+
+		/// <summary>
+		/// The arguments for the install script. On Windows the script is started with
+		/// <c>-File</c>: without it PowerShell runs the rest as a command and drops the quotes, so
+		/// a root containing a space reaches the script cut at the space. <c>-ExecutionPolicy
+		/// Bypass</c> applies to this one process only, so the default <c>Restricted</c> policy
+		/// does not block the script before the execution-policy check has run.
+		/// </summary>
+		internal static string[] ScriptArguments(bool windows, string scriptPath, string installRoot, string version)
+			=> windows
+				? new[] { "-NoProfile", "-ExecutionPolicy", "Bypass", "-File", Util.QuoteForProcessArgs(scriptPath), "-InstallDir", Util.QuoteForProcessArgs(installRoot), "-Version", version }
+				: new[] { scriptPath, "--install-dir", installRoot, "--version", version };
 
 		/// <summary>
 		/// Kept as the name this solution's callers and tests already use; the probe itself

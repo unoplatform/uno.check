@@ -97,33 +97,110 @@ namespace DotNetCheck.Checkups
 			{
 				var str = SdkListToString();
 
-				var remedies = new List<Solution>();
-
-				if (Util.CI || Util.IsLinux)
-				{
-					remedies.AddRange(missingSdks
-						.Select(ms => new DotNetSdkScriptInstallSolution(ms.Version, history)));
-				}
-				else
-				{
-					remedies.AddRange(missingSdks
-						.Where(ms => !ms.Url.AbsolutePath.EndsWith(".exe", StringComparison.OrdinalIgnoreCase))
-						.Select(ms => new BootsSolution(ms.Url, ".NET SDK " + ms.Version) as Solution));
-
-					remedies.AddRange(missingSdks
-						.Where(ms => ms.Url.AbsolutePath.EndsWith(".exe", StringComparison.OrdinalIgnoreCase))
-						.Select(ms => new MsInstallerSolution(ms.Url, ".NET SDK " + ms.Version)));
-				}
+				var remedies = InstallSolutionsFor(missingSdks, dn.DotNetSdkLocation?.FullName, Util.Platform, Util.CI,
+					Environment.GetFolderPath(Environment.SpecialFolder.ProgramFiles), history);
 
 				return new DiagnosticResult(Status.Error, this, $".NET SDK {str} not installed.",
 							new Suggestion($"Download .NET SDK {str}",
-							remedies.ToArray()));
+							remedies));
 			}
 
 			return selection.Warnings.Count > 0
 				? new DiagnosticResult(Status.Warning, this, string.Join(" ", selection.Warnings))
 				: new DiagnosticResult(Status.Ok, this);
 		}
+
+		/// <summary>
+		/// The fixes that install <paramref name="missingSdks"/>: the install script, into the examined root, or the
+		/// platform's own installer, as <see cref="InstallsWithScript"/> decides.
+		/// </summary>
+		internal static Solution[] InstallSolutionsFor(IReadOnlyCollection<Manifest.DotNetSdk> missingSdks, string examinedRoot,
+			Platform platform, bool ci, string programFiles, SharedState history)
+		{
+			if (InstallsWithScript(examinedRoot, platform, ci, programFiles))
+			{
+				return missingSdks
+					.Select(ms => new DotNetSdkScriptInstallSolution(ms.Version, history) as Solution)
+					.ToArray();
+			}
+
+			var packages = missingSdks
+				.Where(ms => !ms.Url.AbsolutePath.EndsWith(".exe", StringComparison.OrdinalIgnoreCase))
+				.Select(ms => new BootsSolution(ms.Url, ".NET SDK " + ms.Version) as Solution);
+
+			var installers = missingSdks
+				.Where(ms => ms.Url.AbsolutePath.EndsWith(".exe", StringComparison.OrdinalIgnoreCase))
+				.Select(ms => new MsInstallerSolution(ms.Url, ".NET SDK " + ms.Version) as Solution);
+
+			return packages.Concat(installers).ToArray();
+		}
+
+		/// <summary>
+		/// Whether the missing SDKs are installed with the install script rather than the platform's installer. The
+		/// macOS package and the Windows installer only write to their own fixed root, so for any other examined root
+		/// (a per-user ~/.dotnet, or a DOTNET_ROOT set by the caller) their install is never seen by the next check.
+		/// A root for another processor architecture also keeps the installer: the script installs the machine's own
+		/// architecture, which would put the wrong SDK and host into that root.
+		/// </summary>
+		internal static bool InstallsWithScript(string examinedRoot, Platform platform, bool ci, string programFiles)
+			=> ci
+				|| platform == Platform.Linux
+				|| !(IsInstallerRoot(examinedRoot, platform, programFiles) || IsArchitectureRoot(examinedRoot, platform, programFiles));
+
+		const string MacPackageRoot = "/usr/local/share/dotnet";
+
+		static readonly string[] ArchitectureFolders = { "x64", "x86", "arm64" };
+
+		static readonly char[] Separators = { '\\', '/' };
+
+		static string InstallerRoot(Platform platform, string programFiles)
+			=> platform switch
+			{
+				Platform.OSX => MacPackageRoot,
+				Platform.Windows when !string.IsNullOrEmpty(programFiles) => programFiles.TrimEnd(Separators) + @"\dotnet",
+				_ => null,
+			};
+
+		/// <summary>
+		/// Whether <paramref name="root"/> is the folder the platform's installer writes to. Compared without case:
+		/// both the Windows file system and the default macOS one ignore it.
+		/// </summary>
+		static bool IsInstallerRoot(string root, Platform platform, string programFiles)
+			=> !string.IsNullOrEmpty(root)
+				&& SamePath(root, InstallerRoot(platform, programFiles));
+
+		/// <summary>
+		/// Whether <paramref name="root"/> holds another architecture's install: an <c>x64</c>, <c>x86</c> or
+		/// <c>arm64</c> folder inside the installer's root, or <c>dotnet</c> under <c>Program Files (x86)</c>.
+		/// Paths are split on both separators so the answer does not depend on the host running it.
+		/// </summary>
+		static bool IsArchitectureRoot(string root, Platform platform, string programFiles)
+		{
+			if (string.IsNullOrEmpty(root))
+			{
+				return false;
+			}
+
+			var (parent, leaf) = SplitLast(root.TrimEnd(Separators));
+			if (ArchitectureFolders.Contains(leaf, StringComparer.OrdinalIgnoreCase))
+			{
+				return SamePath(parent, InstallerRoot(platform, programFiles));
+			}
+
+			return platform == Platform.Windows
+				&& string.Equals(leaf, "dotnet", StringComparison.OrdinalIgnoreCase)
+				&& SplitLast(parent).Leaf.EndsWith("(x86)", StringComparison.OrdinalIgnoreCase);
+		}
+
+		static (string Parent, string Leaf) SplitLast(string path)
+		{
+			var index = path.LastIndexOfAny(Separators);
+			return index < 0 ? (string.Empty, path) : (path.Substring(0, index), path.Substring(index + 1));
+		}
+
+		static bool SamePath(string path, string other)
+			=> other is not null
+				&& string.Equals(path.TrimEnd(Separators), other, StringComparison.OrdinalIgnoreCase);
 
 		/// <summary>
 		/// Whether the SDK that was requested is exactly one the fix installs. The remedies install the manifest's
