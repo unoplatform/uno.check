@@ -17,7 +17,6 @@ public class DotNetSdkInstallSolutionChoiceTests
     [Theory]
     [InlineData("/Users/someone/.dotnet")]
     [InlineData("/opt/dotnet")]
-    [InlineData("/usr/local/share/dotnet/x64")]
     public void On_macOS_A_Root_Other_Than_The_Package_One_Installs_With_The_Script(string examinedRoot)
     {
         Assert.True(DotNetCheckup.InstallsWithScript(examinedRoot, Platform.OSX, ci: false, WindowsProgramFiles));
@@ -48,6 +47,16 @@ public class DotNetSdkInstallSolutionChoiceTests
         Assert.False(DotNetCheckup.InstallsWithScript(examinedRoot, Platform.Windows, ci: false, WindowsProgramFiles));
     }
 
+    [Theory]
+    [InlineData(@"C:\Program Files (x86)\dotnet", Platform.Windows)]
+    [InlineData(@"C:\Program Files\dotnet\x64", Platform.Windows)]
+    [InlineData(@"c:\program files\dotnet\ARM64\", Platform.Windows)]
+    [InlineData("/usr/local/share/dotnet/x64", Platform.OSX)]
+    public void A_Root_For_Another_Architecture_Keeps_The_Installer(string examinedRoot, Platform platform)
+    {
+        Assert.False(DotNetCheckup.InstallsWithScript(examinedRoot, platform, ci: false, WindowsProgramFiles));
+    }
+
     [Fact]
     public void On_Linux_And_In_CI_The_Script_Is_Always_Used()
     {
@@ -66,7 +75,7 @@ public class DotNetSdkInstallSolutionChoiceTests
     [Fact]
     public void The_Script_Fix_Installs_Into_The_Examined_Root()
     {
-        var examinedRoot = Path.Combine(Path.GetTempPath(), "uno-check-root-" + Guid.NewGuid().ToString("N"));
+        var examinedRoot = Path.Join(Path.GetTempPath(), "uno-check-root-" + Guid.NewGuid().ToString("N"));
         Directory.CreateDirectory(examinedRoot);
         try
         {
