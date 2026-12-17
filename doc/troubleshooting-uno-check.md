@@ -52,7 +52,7 @@ uno-check follows the NuGet configuration that applies to the directory it runs 
 
 On macOS and Windows, uno-check installs a missing .NET SDK with Microsoft's installer, which only writes to `/usr/local/share/dotnet` (macOS) or `C:\Program Files\dotnet` (Windows). When the `dotnet` uno-check uses is somewhere else, for example `~/.dotnet`, or the folder `DOTNET_ROOT` points to, uno-check reports the SDK as `not installed in <location>` and offers no fix. Do one of the following, then run uno-check again:
 
-- Install the SDK into that location with the [dotnet-install script](https://learn.microsoft.com/dotnet/core/tools/dotnet-install-script) and its install directory option, for example `./dotnet-install.sh --version <version> --install-dir ~/.dotnet`.
-- Use the default location instead: put it first on `PATH` and clear `DOTNET_ROOT`.
+- Install the SDK into that location with the [dotnet-install script](https://learn.microsoft.com/dotnet/core/tools/dotnet-install-script), for example `./dotnet-install.sh --version <version> --install-dir ~/.dotnet`. The script installs the machine's own architecture by default. If the .NET in that location is of another one (an x64 .NET on an Arm64 Mac, for example), add `--architecture x64` (`-Architecture x64` in PowerShell), otherwise the script replaces its `dotnet` with one of the wrong architecture.
+- Use the default location instead: put it first on `PATH`, clear `DOTNET_ROOT`, and do not pass `--dotnet` to uno-check.
 
 On Linux, and with `--ci`, uno-check installs the SDK into the location it examines.

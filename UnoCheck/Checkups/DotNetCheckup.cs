@@ -170,8 +170,10 @@ namespace DotNetCheck.Checkups
 
 			return new Suggestion($"Install .NET SDK {sdks} into {root}",
 				$"uno-check can only install the .NET SDK into {installer}, and this run uses the .NET in {root}. "
-				+ $"Install it there with the dotnet-install script and its install directory option ({InstallScriptDocs}), "
-				+ $"or put {installer} first on PATH and clear DOTNET_ROOT. Then run uno-check again.");
+				+ $"Install it there with the dotnet-install script ({InstallScriptDocs}): give it that folder as the "
+				+ "install directory, and the architecture of the .NET already in it. "
+				+ $"Or use the .NET in {installer}: put it first on PATH, clear DOTNET_ROOT, and do not pass --dotnet. "
+				+ "Then run uno-check again.");
 		}
 
 		/// <summary>

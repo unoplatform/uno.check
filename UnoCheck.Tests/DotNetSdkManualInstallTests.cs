@@ -1,5 +1,7 @@
 using DotNetCheck;
 using DotNetCheck.Checkups;
+using DotNetCheck.Cli;
+using DotNetCheck.Models;
 
 namespace UnoCheck.Tests;
 
@@ -27,6 +29,8 @@ public class DotNetSdkManualInstallTests
         Assert.Contains(examinedRoot, suggestion.Name);
         Assert.Contains(examinedRoot, suggestion.Description);
         Assert.Contains(DotNetCheckup.InstallerRoot(platform, ci: false, ProgramFiles), suggestion.Description);
+        Assert.Contains("architecture", suggestion.Description);
+        Assert.Contains("--dotnet", suggestion.Description);
     }
 
     [Theory]
@@ -55,5 +59,27 @@ public class DotNetSdkManualInstallTests
         var suggestion = DotNetCheckup.ManualInstallSuggestion(Sdks, "/Users/someone/[sdk]", Platform.OSX, ci: false, ProgramFiles);
 
         Assert.Contains("/Users/someone/[[sdk]]", suggestion.Description);
+    }
+
+    [Fact]
+    public void A_Host_Is_Given_The_Root_Itself_Not_Its_Console_Markup()
+    {
+        var checkup = new DotNetCheckup();
+        var suggestion = DotNetCheckup.ManualInstallSuggestion(Sdks, "/Users/someone/[sdk]", Platform.OSX, ci: false, ProgramFiles);
+
+        var check = CheckCommand.BuildHealthCheck(checkup, new DiagnosticResult(Status.Error, checkup, "missing", suggestion));
+
+        Assert.Contains("/Users/someone/[sdk]", check.Fix.Description);
+        Assert.DoesNotContain("[[", check.Fix.Description);
+        Assert.False(check.Fix.AutoFixable);
+    }
+
+    [Theory]
+    [InlineData("See [underline]https://example.org[/] for details", "See https://example.org for details")]
+    [InlineData("a [ that is not markup", "a [ that is not markup")]
+    [InlineData(null, null)]
+    public void Plain_Text_Drops_Markup_And_Keeps_Text_That_Is_Not_Markup(string markup, string expected)
+    {
+        Assert.Equal(expected, CheckCommand.PlainText(markup));
     }
 }
