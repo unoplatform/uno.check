@@ -47,3 +47,12 @@ uno-check follows the NuGet configuration that applies to the directory it runs 
 - The sources listed in the manifest (for example the .NET preview feed) are added to the configured ones for `dotnet workload` commands. The public nuget.org feed in the manifest is only used when your configuration includes it.
 - Workload commands run from a temporary directory, so uno-check gives them the configured sources through a temporary `nuget.config` (private to the current user on Linux and macOS), with the per-source `allowInsecureConnections` and `disableTLSCertificateValidation` settings carried over. A source your configuration disables, or a configuration that clears all sources, is respected. Credentials that are only stored in a repository's `nuget.config` are not copied there; credentials in your user level settings or from a credential provider still apply.
 - On Linux and macOS, when the .NET SDK is in a location that needs `sudo`, `dotnet workload` commands read root's user level NuGet settings instead of yours. A feed that is authenticated only through your own user level settings, a credential provider installed for your user, or environment variables isn't authenticated for those commands.
+
+## .NET SDK not installed in a per-user or custom .NET location
+
+On macOS and Windows, uno-check installs a missing .NET SDK with Microsoft's installer, which only writes to `/usr/local/share/dotnet` (macOS) or `C:\Program Files\dotnet` (Windows). When the `dotnet` uno-check uses is somewhere else, for example `~/.dotnet`, or the folder `DOTNET_ROOT` points to, uno-check reports the SDK as `not installed in <location>` and offers no fix. Do one of the following, then run uno-check again:
+
+- Install the SDK into that location with the [dotnet-install script](https://learn.microsoft.com/dotnet/core/tools/dotnet-install-script), for example `./dotnet-install.sh --version <version> --install-dir ~/.dotnet`. The script installs the machine's own architecture by default. If the .NET in that location is of another one (an x64 .NET on an Arm64 Mac, for example), add `--architecture x64` (`-Architecture x64` in PowerShell), otherwise the script replaces its `dotnet` with one of the wrong architecture.
+- Use the default location instead: put it first on `PATH`, clear `DOTNET_ROOT`, and do not pass `--dotnet` to uno-check.
+
+On Linux, and with `--ci`, uno-check installs the SDK into the location it examines.
