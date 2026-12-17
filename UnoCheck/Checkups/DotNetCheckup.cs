@@ -97,6 +97,13 @@ namespace DotNetCheck.Checkups
 			{
 				var str = SdkListToString();
 
+				// The native Program Files: a 32-bit process is given the x86 one, which the installer does not write to
+				var programFiles = Environment.GetEnvironmentVariable("ProgramW6432")
+					?? Environment.GetFolderPath(Environment.SpecialFolder.ProgramFiles);
+
+				if (ManualInstallSuggestion(str, dn.DotNetSdkLocation.FullName, Util.Platform, Util.CI, programFiles) is { } manualInstall)
+					return new DiagnosticResult(Status.Error, this, $".NET SDK {str} not installed in {dn.DotNetSdkLocation.FullName}.", manualInstall);
+
 				var remedies = new List<Solution>();
 
 				if (Util.CI || Util.IsLinux)
@@ -123,6 +130,48 @@ namespace DotNetCheck.Checkups
 			return selection.Warnings.Count > 0
 				? new DiagnosticResult(Status.Warning, this, string.Join(" ", selection.Warnings))
 				: new DiagnosticResult(Status.Ok, this);
+		}
+
+		const string InstallScriptDocs = "https://learn.microsoft.com/dotnet/core/tools/dotnet-install-script";
+
+		static readonly char[] Separators = { '\\', '/' };
+
+		/// <summary>
+		/// The one folder the platform's installer (the macOS package, the Windows installer) writes to. Null where
+		/// the fix is the install script (Linux and CI), which installs into the examined root.
+		/// </summary>
+		internal static string InstallerRoot(Platform platform, bool ci, string programFiles)
+			=> ci ? null : platform switch
+			{
+				Platform.OSX => "/usr/local/share/dotnet",
+				Platform.Windows when !string.IsNullOrEmpty(programFiles) => programFiles.TrimEnd(Separators) + @"\dotnet",
+				_ => null,
+			};
+
+		/// <summary>
+		/// What to tell the user when the installer cannot put the missing SDKs into the examined root (a per-user
+		/// ~/.dotnet, a DOTNET_ROOT set by the caller, another architecture's root): running it would report success
+		/// and the next check would still find them missing. Null when the installer writes to the examined root.
+		/// </summary>
+		internal static Suggestion ManualInstallSuggestion(string sdks, string examinedRoot, Platform platform, bool ci, string programFiles)
+		{
+			var installerRoot = InstallerRoot(platform, ci, programFiles);
+
+			// ponytail: compares the paths as text, without case. A Windows 8.3 short name or a link to the
+			// installer's folder is reported as another root; resolve both if that shows up in the field.
+			if (installerRoot is null
+				|| string.Equals(examinedRoot?.TrimEnd(Separators), installerRoot, StringComparison.OrdinalIgnoreCase))
+			{
+				return null;
+			}
+
+			var root = Spectre.Console.Markup.Escape(examinedRoot ?? string.Empty);
+			var installer = Spectre.Console.Markup.Escape(installerRoot);
+
+			return new Suggestion($"Install .NET SDK {sdks} into {root}",
+				$"uno-check can only install the .NET SDK into {installer}, and this run uses the .NET in {root}. "
+				+ $"Install it there with the dotnet-install script and its install directory option ({InstallScriptDocs}), "
+				+ $"or put {installer} first on PATH and clear DOTNET_ROOT. Then run uno-check again.");
 		}
 
 		/// <summary>
