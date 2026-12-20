@@ -107,6 +107,7 @@ public class DotNetWorkloadSelectionTests
 
         var selected = manifest.Check.DotNet.Sdks
             .SelectMany(sdk => sdk.Workloads ?? [])
+            .Where(w => !w.Abstract)
             .Select(w => w.Id)
             .Where(id => id.StartsWith("wasm-tools", StringComparison.Ordinal))
             .Where(id => DotNetWorkloadsCheckup.IsRequiredFor(id, targetPlatforms, skipMaui: false, webAssemblyTfmMajors));
@@ -178,6 +179,33 @@ public class DotNetWorkloadSelectionTests
         Assert.Contains("microsoft.net.sdk.maui", exception.Message);
         Assert.Contains("11.0.0/11.0.100", exception.Message);
         Assert.Contains("11.0.1/11.0.100", exception.Message);
+    }
+
+    [Theory]
+    [InlineData("11.0.100", "11.0.100", true)]
+    // A pair the user updated together is consistent.
+    [InlineData("11.0.101", "11.0.101", true)]
+    // Issue #684: SDK 11.0.101 brings Emscripten 11.0.101, which asks for packs toolchain 11.0.100 didn't install.
+    [InlineData("11.0.101", "11.0.100", false)]
+    [InlineData("11.0.100", "11.0.101", false)]
+    [InlineData(null, "11.0.100", false)]
+    [InlineData("not-a-version", "11.0.100", false)]
+    public void MatchesToolchain_WhenVersionsDiffer_ThenItDoesNotMatch(string? manifestVersion, string toolchainVersion, bool expected)
+    {
+        var result = DotNetWorkloadsCheckup.MatchesToolchain(manifestVersion!, toolchainVersion);
+
+        Assert.Equal(expected, result);
+    }
+
+    [Theory]
+    [InlineData("11.0.101", "microsoft.net.workload.emscripten.net10 (11.0.101) does not match microsoft.net.workload.mono.toolchain.net10 (11.0.100).")]
+    [InlineData(null, "microsoft.net.workload.emscripten.net10 is missing; microsoft.net.workload.mono.toolchain.net10 (11.0.100) needs it at the same version.")]
+    public void FormatToolchainMismatch_NamesBothManifests(string? manifestVersion, string expected)
+    {
+        var line = DotNetWorkloadsCheckup.FormatToolchainMismatch(
+            "microsoft.net.workload.emscripten.net10", manifestVersion!, "microsoft.net.workload.mono.toolchain.net10", "11.0.100");
+
+        Assert.Equal(expected, line);
     }
 
     [Theory]

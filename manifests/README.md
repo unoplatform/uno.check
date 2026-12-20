@@ -50,6 +50,11 @@ To update the manifest, the usual process is:
    which needs `wasm-tools-net10`, or the WebAssembly build fails with UNOWA0001. `ManifestVersionGuardTests`
    checks that every .NET 11+ manifest installs it, with the same version as `wasm-tools`. With `--tfm`, uno-check
    installs a `wasm-tools-net<N>` workload only when a WebAssembly target framework uses .NET `<N>` (issue #621).
+
+   Each WebAssembly toolchain also has an `abstract` entry that pins its Emscripten manifest
+   (`microsoft.net.workload.emscripten.*`) to the same `WASMTOOLS_VERSION`: the two ship together. Unpinned, the
+   SDK uses its own Emscripten manifest, which on a newer SDK servicing release asks for packs the pinned
+   toolchain didn't install, so builds fail with NETSDK1147 (issue #684). `ManifestVersionGuardTests` checks the pairs.
 3. Run:
    ```bash
    dotnet workload list
