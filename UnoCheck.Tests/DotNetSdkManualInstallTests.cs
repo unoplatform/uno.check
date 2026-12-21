@@ -27,7 +27,6 @@ public class DotNetSdkManualInstallTests
         Assert.NotNull(suggestion);
         Assert.False(suggestion.HasSolution);
         Assert.Contains(examinedRoot, suggestion.Name);
-        Assert.Contains(examinedRoot, suggestion.Description);
         Assert.Contains(DotNetCheckup.InstallerRoot(platform, ci: false, ProgramFiles), suggestion.Description);
         Assert.Contains("architecture", suggestion.Description);
         Assert.Contains("--dotnet", suggestion.Description);
@@ -54,11 +53,27 @@ public class DotNetSdkManualInstallTests
     }
 
     [Fact]
+    public void Recommend_The_Existing_Manager_Before_The_Script_For_Unmanaged_Installs()
+    {
+        var suggestion = DotNetCheckup.ManualInstallSuggestion(Sdks, "/opt/homebrew/opt/dotnet/libexec", Platform.OSX, ci: false, ProgramFiles);
+
+        Assert.NotNull(suggestion);
+        Assert.Contains("Homebrew, dotnetup, or another tool", suggestion.Description);
+        Assert.Contains("use that tool to install the SDK", suggestion.Description);
+        Assert.Contains("For an unmanaged installation, use the dotnet-install script", suggestion.Description);
+        Assert.True(suggestion.Description.IndexOf("use that tool", StringComparison.Ordinal)
+            < suggestion.Description.IndexOf("dotnet-install", StringComparison.Ordinal));
+    }
+
+    [Fact]
     public void A_Root_With_Markup_Characters_Is_Escaped_For_The_Console()
     {
-        var suggestion = DotNetCheckup.ManualInstallSuggestion(Sdks, "/Users/someone/[sdk]", Platform.OSX, ci: false, ProgramFiles);
+        var suggestion = DotNetCheckup.ManualInstallSuggestion(Sdks, @"C:\Users\someone\[sdk]", Platform.Windows, ci: false, @"C:\[Programs]");
 
-        Assert.Contains("/Users/someone/[[sdk]]", suggestion.Description);
+        var (name, description) = CheckCommand.BuildSuggestionMarkup(suggestion);
+
+        Assert.Contains(@"C:\Users\someone\[[sdk]]", name);
+        Assert.Contains(@"C:\[[Programs]]\dotnet", description);
     }
 
     [Fact]
@@ -69,17 +84,31 @@ public class DotNetSdkManualInstallTests
 
         var check = CheckCommand.BuildHealthCheck(checkup, new DiagnosticResult(Status.Error, checkup, "missing", suggestion));
 
+        Assert.NotNull(check.Fix);
+        Assert.Equal($"{suggestion.Name}: {suggestion.Description}", check.Fix.Description);
         Assert.Contains("/Users/someone/[sdk]", check.Fix.Description);
         Assert.DoesNotContain("[[", check.Fix.Description);
         Assert.False(check.Fix.AutoFixable);
+        Assert.False(check.Fix.RequiresElevation);
+        Assert.Null(check.Fix.Args);
     }
 
     [Theory]
-    [InlineData("See [underline]https://example.org[/] for details", "See https://example.org for details")]
-    [InlineData("a [ that is not markup", "a [ that is not markup")]
-    [InlineData(null, null)]
-    public void Plain_Text_Drops_Markup_And_Keeps_Text_That_Is_Not_Markup(string markup, string expected)
+    [InlineData("See [underline]https://example.org[/] for details")]
+    [InlineData("a [ that is not markup")]
+    [InlineData(null)]
+    public void Existing_Suggestions_Keep_Their_Console_And_Json_Text(string? description)
     {
-        Assert.Equal(expected, CheckCommand.PlainText(markup));
+        var checkup = new DotNetCheckup();
+        var suggestion = new Suggestion("[bold]Install[/]", description);
+
+        var markup = CheckCommand.BuildSuggestionMarkup(suggestion);
+        var check = CheckCommand.BuildHealthCheck(checkup, new DiagnosticResult(Status.Error, checkup, suggestion));
+
+        Assert.Equal(suggestion.Name, markup.Name);
+        Assert.Equal(description, markup.Description);
+        Assert.Equal(description ?? suggestion.Name, check.Message);
+        Assert.NotNull(check.Fix);
+        Assert.Equal(description is null ? suggestion.Name : $"{suggestion.Name}: {description}", check.Fix.Description);
     }
 }

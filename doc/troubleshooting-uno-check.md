@@ -50,9 +50,12 @@ uno-check follows the NuGet configuration that applies to the directory it runs 
 
 ## .NET SDK not installed in a per-user or custom .NET location
 
-On macOS and Windows, uno-check installs a missing .NET SDK with Microsoft's installer, which only writes to `/usr/local/share/dotnet` (macOS) or `C:\Program Files\dotnet` (Windows). When the `dotnet` uno-check uses is somewhere else, for example `~/.dotnet`, or the folder `DOTNET_ROOT` points to, uno-check reports the SDK as `not installed in <location>` and offers no fix. Do one of the following, then run uno-check again:
+On macOS and Windows, the installer used by uno-check writes to `/usr/local/share/dotnet` or `C:\Program Files\dotnet`, respectively. If uno-check examines a different installation (for example, one selected by `DOTNET_ROOT` or `--dotnet`), it reports the missing SDK version and location. It skips the automatic fix because the installer would leave that location unchanged.
 
-- Install the SDK into that location with the [dotnet-install script](https://learn.microsoft.com/dotnet/core/tools/dotnet-install-script), for example `./dotnet-install.sh --version <version> --install-dir ~/.dotnet`. The script installs the machine's own architecture by default. If the .NET in that location is of another one (an x64 .NET on an Arm64 Mac, for example), add `--architecture x64` (`-Architecture x64` in PowerShell), otherwise the script replaces its `dotnet` with one of the wrong architecture.
-- Use the default location instead: put it first on `PATH`, clear `DOTNET_ROOT`, and do not pass `--dotnet` to uno-check.
+Choose the option that matches your setup, then run uno-check again.
 
-On Linux, and with `--ci`, uno-check installs the SDK into the location it examines.
+- **Managed installation** — If Homebrew, dotnetup, or another tool manages the reported location, use that tool to install the SDK so it can track and update it. Avoid running `dotnet-install` in a managed folder.
+- **Unmanaged installation** — Use the [dotnet-install script](https://learn.microsoft.com/dotnet/core/tools/dotnet-install-script) with the reported version and folder. Match the architecture of the existing .NET host. For example, for an x64 installation in `~/.dotnet` on an Arm64 Mac, run `./dotnet-install.sh --version <version> --install-dir ~/.dotnet --architecture x64`. In PowerShell, use `-Version`, `-InstallDir`, and `-Architecture`.
+- **Switch to the default installation** — Put the default folder first on `PATH`, clear `DOTNET_ROOT`, and omit `--dotnet` when running uno-check.
+
+On Linux and in `--ci` mode, uno-check already uses the install script to target the location it examines.

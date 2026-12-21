@@ -377,10 +377,11 @@ namespace DotNetCheck.Cli
 				{
 					Console.WriteLine();
 					AnsiConsole.Write(new Rule());
-					AnsiConsole.MarkupLine($"[bold blue]{Icon.Recommend} Recommendation:[/][blue] {diagnosis.Suggestion.Name}[/]");
+					var (name, description) = BuildSuggestionMarkup(diagnosis.Suggestion);
+					AnsiConsole.MarkupLine($"[bold blue]{Icon.Recommend} Recommendation:[/][blue] {name}[/]");
 
-					if (!string.IsNullOrEmpty(diagnosis.Suggestion.Description))
-						AnsiConsole.MarkupLine(diagnosis.Suggestion.Description);
+					if (!string.IsNullOrEmpty(description))
+						AnsiConsole.MarkupLine(description);
 
 					AnsiConsole.Write(new Rule());
 					Console.WriteLine();
@@ -908,8 +909,8 @@ namespace DotNetCheck.Cli
 				{
 					IssueId = checkup.Id,
 					Description = string.IsNullOrEmpty(diagnosis.Suggestion.Description)
-						? PlainText(diagnosis.Suggestion.Name)
-						: $"{PlainText(diagnosis.Suggestion.Name)}: {PlainText(diagnosis.Suggestion.Description)}",
+						? diagnosis.Suggestion.Name
+						: $"{diagnosis.Suggestion.Name}: {diagnosis.Suggestion.Description}",
 					AutoFixable = fixable,
 					RequiresElevation = RequiresElevation(diagnosis.Suggestion),
 					Args = fixable
@@ -924,9 +925,9 @@ namespace DotNetCheck.Cli
 			var message = diagnosis.Message;
 			if (string.IsNullOrEmpty(message) && diagnosis.Status != Models.Status.Ok && diagnosis.HasSuggestion)
 			{
-				message = PlainText(string.IsNullOrEmpty(diagnosis.Suggestion.Description)
+				message = string.IsNullOrEmpty(diagnosis.Suggestion.Description)
 					? diagnosis.Suggestion.Name
-					: diagnosis.Suggestion.Description);
+					: diagnosis.Suggestion.Description;
 			}
 
 			return new Json.HealthCheck
@@ -939,25 +940,10 @@ namespace DotNetCheck.Cli
 			};
 		}
 
-		/// <summary>
-		/// A suggestion's text without its console markup. Suggestions are written for the console, where a path is
-		/// escaped; a host that is given the markup reads /Users/me/[[sdk]], which is another folder.
-		/// </summary>
-		internal static string PlainText(string markup)
-		{
-			if (string.IsNullOrEmpty(markup))
-				return markup;
-
-			try
-			{
-				return Markup.Remove(markup);
-			}
-			catch (InvalidOperationException)
-			{
-				// Not valid markup, so there is nothing to remove: the text is already what the host should get
-				return markup;
-			}
-		}
+		internal static (string Name, string Description) BuildSuggestionMarkup(Suggestion suggestion)
+			=> suggestion.IsPlainText
+				? (Markup.Escape(suggestion.Name), Markup.Escape(suggestion.Description ?? string.Empty))
+				: (suggestion.Name, suggestion.Description);
 
 		/// <summary>
 		/// A suggestion needs elevation when any of its solutions does — a fix applies them

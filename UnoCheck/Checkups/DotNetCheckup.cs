@@ -20,9 +20,6 @@ namespace DotNetCheck.Checkups
 
 		public override string Title => $".NET SDK";
 
-		string SdkListToString()
-			=> (RequiredSdks?.Any() ?? false) ? "(" + string.Join(", ", RequiredSdks.Select(s => s.Version)) + ")" : string.Empty;
-
 		public override bool ShouldExamine(SharedState history)
 			=> RequiredSdks?.Any() ?? false;
 
@@ -95,7 +92,7 @@ namespace DotNetCheck.Checkups
 
 			if (missingSdks.Any())
 			{
-				var str = SdkListToString();
+				var str = "(" + string.Join(", ", missingSdks.Select(s => s.Version)) + ")";
 
 				// The native Program Files: a 32-bit process is given the x86 one, which the installer does not write to
 				var programFiles = Environment.GetEnvironmentVariable("ProgramW6432")
@@ -157,23 +154,22 @@ namespace DotNetCheck.Checkups
 		{
 			var installerRoot = InstallerRoot(platform, ci, programFiles);
 
-			// ponytail: compares the paths as text, without case. A Windows 8.3 short name or a link to the
-			// installer's folder is reported as another root; resolve both if that shows up in the field.
+			// Treat aliases such as symlinks and Windows short names conservatively as custom roots.
 			if (installerRoot is null
 				|| string.Equals(examinedRoot?.TrimEnd(Separators), installerRoot, StringComparison.OrdinalIgnoreCase))
 			{
 				return null;
 			}
 
-			var root = Spectre.Console.Markup.Escape(examinedRoot ?? string.Empty);
-			var installer = Spectre.Console.Markup.Escape(installerRoot);
-
-			return new Suggestion($"Install .NET SDK {sdks} into {root}",
-				$"uno-check can only install the .NET SDK into {installer}, and this run uses the .NET in {root}. "
-				+ $"Install it there with the dotnet-install script ({InstallScriptDocs}): give it that folder as the "
-				+ "install directory, and the architecture of the .NET already in it. "
-				+ $"Or use the .NET in {installer}: put it first on PATH, clear DOTNET_ROOT, and do not pass --dotnet. "
-				+ "Then run uno-check again.");
+			return new Suggestion($"Install .NET SDK {sdks} in {examinedRoot}",
+				"If Homebrew, dotnetup, or another tool manages this installation, use that tool to install the SDK.\n"
+				+ $"For an unmanaged installation, use the dotnet-install script ({InstallScriptDocs}) "
+				+ "with the folder above and the architecture of its .NET host.\n"
+				+ $"The installer used by uno-check targets {installerRoot}. To switch to it, put that folder first on PATH, "
+				+ "clear DOTNET_ROOT, and omit --dotnet. Then run uno-check again.")
+			{
+				IsPlainText = true
+			};
 		}
 
 		/// <summary>

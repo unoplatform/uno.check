@@ -28,6 +28,9 @@
 
 		public string Description { get; private set; }
 
+		// Existing suggestions can contain console markup. Literal text is escaped only when rendered.
+		internal bool IsPlainText { get; init; }
+
 		public bool HasSolution
 			=> Solutions != null && Solutions.Length > 0;
 
