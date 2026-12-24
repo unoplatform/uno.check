@@ -20,9 +20,6 @@ namespace DotNetCheck.Checkups
 
 		public override string Title => $".NET SDK";
 
-		string SdkListToString()
-			=> (RequiredSdks?.Any() ?? false) ? "(" + string.Join(", ", RequiredSdks.Select(s => s.Version)) + ")" : string.Empty;
-
 		public override bool ShouldExamine(SharedState history)
 			=> RequiredSdks?.Any() ?? false;
 
@@ -95,7 +92,14 @@ namespace DotNetCheck.Checkups
 
 			if (missingSdks.Any())
 			{
-				var str = SdkListToString();
+				var str = "(" + string.Join(", ", missingSdks.Select(s => s.Version)) + ")";
+
+				// The native Program Files: a 32-bit process is given the x86 one, which the installer does not write to
+				var programFiles = Environment.GetEnvironmentVariable("ProgramW6432")
+					?? Environment.GetFolderPath(Environment.SpecialFolder.ProgramFiles);
+
+				if (ManualInstallSuggestion(str, dn.DotNetSdkLocation.FullName, Util.Platform, Util.CI, programFiles) is { } manualInstall)
+					return new DiagnosticResult(Status.Error, this, $".NET SDK {str} not installed in {dn.DotNetSdkLocation.FullName}.", manualInstall);
 
 				var remedies = new List<Solution>();
 
@@ -123,6 +127,49 @@ namespace DotNetCheck.Checkups
 			return selection.Warnings.Count > 0
 				? new DiagnosticResult(Status.Warning, this, string.Join(" ", selection.Warnings))
 				: new DiagnosticResult(Status.Ok, this);
+		}
+
+		const string InstallScriptDocs = "https://learn.microsoft.com/dotnet/core/tools/dotnet-install-script";
+
+		static readonly char[] Separators = { '\\', '/' };
+
+		/// <summary>
+		/// The one folder the platform's installer (the macOS package, the Windows installer) writes to. Null where
+		/// the fix is the install script (Linux and CI), which installs into the examined root.
+		/// </summary>
+		internal static string InstallerRoot(Platform platform, bool ci, string programFiles)
+			=> ci ? null : platform switch
+			{
+				Platform.OSX => "/usr/local/share/dotnet",
+				Platform.Windows when !string.IsNullOrEmpty(programFiles) => programFiles.TrimEnd(Separators) + @"\dotnet",
+				_ => null,
+			};
+
+		/// <summary>
+		/// What to tell the user when the installer cannot put the missing SDKs into the examined root (a per-user
+		/// ~/.dotnet, a DOTNET_ROOT set by the caller, another architecture's root): running it would report success
+		/// and the next check would still find them missing. Null when the installer writes to the examined root.
+		/// </summary>
+		internal static Suggestion ManualInstallSuggestion(string sdks, string examinedRoot, Platform platform, bool ci, string programFiles)
+		{
+			var installerRoot = InstallerRoot(platform, ci, programFiles);
+
+			// Treat aliases such as symlinks and Windows short names conservatively as custom roots.
+			if (installerRoot is null
+				|| string.Equals(examinedRoot?.TrimEnd(Separators), installerRoot, StringComparison.OrdinalIgnoreCase))
+			{
+				return null;
+			}
+
+			return new Suggestion($"Install .NET SDK {sdks} in {examinedRoot}",
+				"If Homebrew, dotnetup, or another tool manages this installation, use that tool to install the SDK.\n"
+				+ $"For an unmanaged installation, use the dotnet-install script ({InstallScriptDocs}) "
+				+ "with the folder above and the architecture of its .NET host.\n"
+				+ $"The installer used by uno-check targets {installerRoot}. To switch to it, put that folder first on PATH, "
+				+ "clear DOTNET_ROOT, and omit --dotnet. Then run uno-check again.")
+			{
+				IsPlainText = true
+			};
 		}
 
 		/// <summary>

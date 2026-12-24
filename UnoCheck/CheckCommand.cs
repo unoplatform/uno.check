@@ -378,10 +378,11 @@ namespace DotNetCheck.Cli
 				{
 					Console.WriteLine();
 					AnsiConsole.Write(new Rule());
-					AnsiConsole.MarkupLine($"[bold blue]{Icon.Recommend} Recommendation:[/][blue] {diagnosis.Suggestion.Name}[/]");
+					var (name, description) = BuildSuggestionMarkup(diagnosis.Suggestion);
+					AnsiConsole.MarkupLine($"[bold blue]{Icon.Recommend} Recommendation:[/][blue] {name}[/]");
 
-					if (!string.IsNullOrEmpty(diagnosis.Suggestion.Description))
-						AnsiConsole.MarkupLine(diagnosis.Suggestion.Description);
+					if (!string.IsNullOrEmpty(description))
+						AnsiConsole.MarkupLine(description);
 
 					AnsiConsole.Write(new Rule());
 					Console.WriteLine();
@@ -939,6 +940,11 @@ namespace DotNetCheck.Cli
 				Fix = fix,
 			};
 		}
+
+		internal static (string Name, string Description) BuildSuggestionMarkup(Suggestion suggestion)
+			=> suggestion.IsPlainText
+				? (Markup.Escape(suggestion.Name), Markup.Escape(suggestion.Description ?? string.Empty))
+				: (suggestion.Name, suggestion.Description);
 
 		/// <summary>
 		/// A suggestion needs elevation when any of its solutions does — a fix applies them
