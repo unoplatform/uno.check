@@ -21,6 +21,11 @@ namespace DotNetCheck.Manifest
 		[JsonProperty("workloadManifestId")]
 		public string WorkloadManifestId { get; set; }
 
+		/// <summary>
+		/// A workload manifest that is pinned but not installed by name: it keeps a manifest that the
+		/// workload <see cref="Id"/> extends at the version that workload needs, such as Emscripten for
+		/// <c>wasm-tools</c>. The check requires it to match the version of that workload's own manifest.
+		/// </summary>
 		[JsonProperty("abstract")]
 		public bool Abstract { get; set; } = false;
 

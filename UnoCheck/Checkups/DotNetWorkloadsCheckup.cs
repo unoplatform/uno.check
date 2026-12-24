@@ -165,6 +165,22 @@ namespace DotNetCheck.Checkups
 		}
 
 		/// <summary>
+		/// Whether an abstract pin's manifest is in step with the toolchain the SDK uses for the same workload.
+		/// Emscripten ships with the WebAssembly toolchain under the same version; a different one asks for packs
+		/// the toolchain didn't install, so builds fail with NETSDK1147 (issue #684). A newer pair the user updated
+		/// to together is consistent, so this compares the two, not the pin.
+		/// </summary>
+		internal static bool MatchesToolchain(string manifestVersion, string toolchainVersion)
+			=> NuGetVersion.TryParse(manifestVersion, out var version)
+				&& NuGetVersion.TryParse(toolchainVersion, out var toolchain)
+				&& version == toolchain;
+
+		internal static string FormatToolchainMismatch(string manifestId, string manifestVersion, string toolchainManifestId, string toolchainVersion)
+			=> manifestVersion is null
+				? $"{manifestId} is missing; {toolchainManifestId} ({toolchainVersion}) needs it at the same version."
+				: $"{manifestId} ({manifestVersion}) does not match {toolchainManifestId} ({toolchainVersion}).";
+
+		/// <summary>
 		/// The status line for an installed workload. It names the workload, not its workload manifest,
 		/// which <c>maui-android</c> and <c>maui-ios</c> share, and the installed workload that
 		/// provides it when that is another one, such as <c>maui</c> for <c>maui-android</c>.
@@ -377,6 +393,28 @@ namespace DotNetCheck.Checkups
 					{
 						ReportStatus($"Available workload: {installedWorload.id}: {installedWorload.version}", null);
 					}
+				}
+
+				if (rp.Abstract)
+				{
+					// A missing toolchain is already reported on its own line, and fixing it applies this pin too.
+					var toolchainManifestId = RequiredWorkloads.FirstOrDefault(w => !w.Abstract && w.Id == rp.Id)?.WorkloadManifestId;
+					var toolchain = availablePackageWorkloads.FirstOrDefault(ip => ip.id.Equals(toolchainManifestId, StringComparison.OrdinalIgnoreCase));
+					if (toolchain.id is null)
+						continue;
+
+					var pinned = availablePackageWorkloads.FirstOrDefault(ip => ip.id.Equals(rp.WorkloadManifestId, StringComparison.OrdinalIgnoreCase));
+					if (MatchesToolchain(pinned.version, toolchain.version))
+					{
+						ReportStatus($"{rp.WorkloadManifestId} ({pinned.version}) matches {toolchain.id}.", CheckStatus.Ok);
+					}
+					else
+					{
+						ReportStatus(FormatToolchainMismatch(rp.WorkloadManifestId, pinned.version, toolchain.id, toolchain.version), CheckStatus.Error);
+						missingWorkloads.Add(rp);
+					}
+
+					continue;
 				}
 
 				if (

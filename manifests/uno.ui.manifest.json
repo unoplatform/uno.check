@@ -155,6 +155,22 @@
               "packageId": "Microsoft.NET.Workload.Mono.ToolChain.net10.Manifest-11.0.100",
               "version": "$(WASMTOOLS_VERSION)",
               "supportedPlatforms": [ "Windows", "OSX", "Linux/x64", "Linux/arm64" ]
+            },
+            {
+              "workloadId": "wasm-tools",
+              "workloadManifestId": "microsoft.net.workload.emscripten.current",
+              "packageId": "Microsoft.NET.Workload.Emscripten.Current.Manifest-11.0.100",
+              "version": "$(WASMTOOLS_VERSION)",
+              "abstract": true,
+              "supportedPlatforms": [ "Windows", "OSX", "Linux/x64", "Linux/arm64" ]
+            },
+            {
+              "workloadId": "wasm-tools-net10",
+              "workloadManifestId": "microsoft.net.workload.emscripten.net10",
+              "packageId": "Microsoft.NET.Workload.Emscripten.net10.Manifest-11.0.100",
+              "version": "$(WASMTOOLS_VERSION)",
+              "abstract": true,
+              "supportedPlatforms": [ "Windows", "OSX", "Linux/x64", "Linux/arm64" ]
             }
           ],
           "packs": []

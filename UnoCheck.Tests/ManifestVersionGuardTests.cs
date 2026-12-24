@@ -309,7 +309,7 @@ public class ManifestVersionGuardTests
         Assert.NotEmpty(manifests);
         foreach (var (name, manifest) in manifests)
         {
-            var workloads = manifest.Check.DotNet.Sdks.SelectMany(sdk => sdk.Workloads ?? []).ToArray();
+            var workloads = manifest.Check.DotNet.Sdks.SelectMany(sdk => sdk.Workloads ?? []).Where(workload => !workload.Abstract).ToArray();
             var wasmTools = Assert.Single(workloads, workload => workload.Id == "wasm-tools");
 
             var net10 = workloads.SingleOrDefault(workload => workload.Id == "wasm-tools-net10");
@@ -318,6 +318,37 @@ public class ManifestVersionGuardTests
             Assert.Equal("microsoft.net.workload.mono.toolchain.net10", net10!.WorkloadManifestId);
             Assert.Equal(wasmTools.Version, net10.Version);
             Assert.Equal(wasmTools.SupportedPlatforms, net10.SupportedPlatforms);
+        }
+    }
+
+    /// <summary>
+    /// Every WebAssembly toolchain pins its Emscripten manifest at the same version, or the SDK's own Emscripten
+    /// manifest asks for packs the toolchain didn't install (issue #684). The pin shares the toolchain's workload id,
+    /// so target selection keeps or drops them together.
+    /// </summary>
+    [Theory]
+    [MemberData(nameof(EmbeddedManifestResourceNames))]
+    public async Task EmbeddedManifest_PinsEmscriptenWithEachWebAssemblyToolchain(string manifestResourceName)
+    {
+        var manifest = await Manifest.FromEmbeddedResource(manifestResourceName);
+
+        foreach (var sdk in manifest.Check.DotNet.Sdks)
+        {
+            var workloads = sdk.Workloads ?? [];
+
+            foreach (var toolchain in workloads.Where(w => !w.Abstract && w.WorkloadManifestId.StartsWith("microsoft.net.workload.mono.toolchain.", StringComparison.Ordinal)))
+            {
+                var emscriptenManifestId = toolchain.WorkloadManifestId.Replace(".mono.toolchain.", ".emscripten.");
+                var emscripten = workloads.SingleOrDefault(w => w.WorkloadManifestId == emscriptenManifestId);
+
+                Assert.True(
+                    emscripten is { Abstract: true }
+                        && emscripten.Id == toolchain.Id
+                        && emscripten.Version == toolchain.Version
+                        && emscripten.SupportedPlatforms.SequenceEqual(toolchain.SupportedPlatforms),
+                    $"{manifestResourceName}: {toolchain.Id} needs an abstract {emscriptenManifestId} pin with its workload id, "
+                    + $"version {toolchain.Version} and platforms.");
+            }
         }
     }
 }
