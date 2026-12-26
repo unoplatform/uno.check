@@ -13,7 +13,7 @@ public class DotNetSdkExecutableTests
     public void The_Executable_Under_The_Recorded_Root_Is_Used()
     {
         var root = Path.Combine(Path.GetTempPath(), "uno-check-root-" + Guid.NewGuid().ToString("N"));
-        Directory.CreateDirectory(root);
+        Directory.CreateDirectory(Path.Combine(root, "sdk"));
         var executable = Path.Combine(root, DotNetSdk.DotNetExeName);
         File.WriteAllText(executable, string.Empty);
         try
@@ -22,6 +22,25 @@ public class DotNetSdkExecutableTests
             state.SetEnvironmentVariable("DOTNET_ROOT", root);
 
             Assert.Equal(executable, DotNetSdk.ResolveExecutable(state));
+        }
+        finally
+        {
+            Directory.Delete(root, recursive: true);
+        }
+    }
+
+    [Fact]
+    public void A_Runtime_Only_Root_Falls_Back_To_The_Name()
+    {
+        var root = Path.Combine(Path.GetTempPath(), "uno-check-root-" + Guid.NewGuid().ToString("N"));
+        Directory.CreateDirectory(root);
+        File.WriteAllText(Path.Combine(root, DotNetSdk.DotNetExeName), string.Empty);
+        try
+        {
+            var state = new SharedState();
+            state.SetEnvironmentVariable("DOTNET_ROOT", root);
+
+            Assert.Equal("dotnet", DotNetSdk.ResolveExecutable(state));
         }
         finally
         {
